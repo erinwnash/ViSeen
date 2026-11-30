@@ -1,0 +1,137 @@
+//go:build windows
+
+package term
+
+import (
+	"os"
+	"syscall"
+	"unsafe"
+
+	"github.com/erinwnash/ViSeen/internal/color"
+	"golang.org/x/sys/windows"
+)
+
+var (
+	kernel32                         = syscall.NewLazyDLL("kernel32.dll")
+	procGetConsoleScreenBufferInfoEx = kernel32.NewProc("GetConsoleScreenBufferInfoEx")
+	procSetConsoleScreenBufferInfoEx = kernel32.NewProc("SetConsoleScreenBufferInfoEx")
+)
+
+type coord struct {
+	X, Y int16
+}
+
+type smallRect struct {
+	Left, Top, Right, Bottom int16
+}
+
+type consoleScreenBufferInfoEx struct {
+	CbSize               uint32
+	DwSize               coord
+	DwCursorPosition     coord
+	WAttributes          uint16
+	SrWindow             smallRect
+	DwMaximumWindowSize  coord
+	WPopupAttributes     uint16
+	BFullscreenSupported int32
+	ColorTable           [16]uint32
+}
+
+func openConOut() (windows.Handle, error) {
+	path, err := windows.UTF16PtrFromString("CONOUT$")
+	if err != nil {
+		return windows.InvalidHandle, err
+	}
+	return windows.CreateFile(
+		path,
+		windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
+		nil,
+		windows.OPEN_EXISTING,
+		0,
+		0,
+	)
+}
+
+func applyPlatform(p color.Palette) error {
+	h, err := openConOut()
+	if err != nil {
+		// Likely running under a PTY (e.g., Git Bash / MSYS2 / SSH) without a Win32 console.
+		_, werr := os.Stdout.Write(BuildOSCSequence(p))
+		return werr
+	}
+	defer windows.CloseHandle(h)
+
+	var mode uint32
+	if err := windows.GetConsoleMode(h, &mode); err != nil {
+		_, werr := os.Stdout.Write(BuildOSCSequence(p))
+		return werr
+	}
+
+	if mode&windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING == 0 {
+		if err := windows.SetConsoleMode(h, mode|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING); err != nil {
+			// Legacy conhost.exe (pre-Windows 10 build 1511): map 16 COLORREF slots directly.
+			return applyLegacyConhost(h, p)
+		}
+	}
+
+	seq := BuildOSCSequence(p)
+	var written uint32
+	return windows.WriteFile(h, seq, &written, nil)
+}
+
+func writeRawPlatform(seq []byte) error {
+	h, err := openConOut()
+	if err != nil {
+		_, werr := os.Stdout.Write(seq)
+		return werr
+	}
+	defer windows.CloseHandle(h)
+
+	var mode uint32
+	if err := windows.GetConsoleMode(h, &mode); err == nil {
+		if mode&windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING == 0 {
+			_ = windows.SetConsoleMode(h, mode|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+		}
+	}
+
+	var written uint32
+	return windows.WriteFile(h, seq, &written, nil)
+}
+
+// applyLegacyConhost updates the 16-color Win32 console palette directly via
+// SetConsoleScreenBufferInfoEx for pre-VT conhost.exe environments.
+func applyLegacyConhost(h windows.Handle, p color.Palette) error {
+	var info consoleScreenBufferInfoEx
+	info.CbSize = uint32(unsafe.Sizeof(info))
+
+	r1, _, e1 := procGetConsoleScreenBufferInfoEx.Call(
+		uintptr(h),
+		uintptr(unsafe.Pointer(&info)),
+	)
+	if r1 == 0 {
+		return e1
+	}
+
+	// Preserve current window dimensions (GetConsoleScreenBufferInfoEx reports inclusive-1).
+	info.SrWindow.Right++
+	info.SrWindow.Bottom++
+
+	// Win32 console color table uses BGR bit order (swap Red/Blue indices vs ANSI).
+	ansiToWin := [16]int{0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15}
+	for winIdx, ansiIdx := range ansiToWin {
+		info.ColorTable[winIdx] = p.ANSI[ansiIdx].COLORREF()
+	}
+	// Map slot 0 to background and slot 7 to foreground for readable legacy defaults.
+	info.ColorTable[0] = p.Background.COLORREF()
+	info.ColorTable[7] = p.Foreground.COLORREF()
+
+	r1, _, e1 = procSetConsoleScreenBufferInfoEx.Call(
+		uintptr(h),
+		uintptr(unsafe.Pointer(&info)),
+	)
+	if r1 == 0 {
+		return e1
+	}
+	return nil
+}

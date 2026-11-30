@@ -1,0 +1,16 @@
+# Build outputs
+/dist/
+/bin/
+eyesafe
+eyesafe.exe
+
+# Test & coverage
+*.test
+*.out
+coverage.html
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
