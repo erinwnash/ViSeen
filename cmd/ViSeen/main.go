@@ -28,6 +28,8 @@ func run(args []string) error {
 	}
 
 	switch args[0] {
+	case "presets", "list":
+		return cmdPresets()
 	case "apply":
 		return cmdApply(args[1:])
 	case "init":
@@ -59,7 +61,10 @@ func run(args []string) error {
 		printUsage()
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (run 'ViSeen help' for usage)", args[0])
+		if _, ok := lookupPreset(args[0]); ok {
+			return cmdApply(args)
+		}
+		return fmt.Errorf("unknown command %q (run 'ViSeen help' or 'ViSeen presets')", args[0])
 	}
 }
 
@@ -82,12 +87,25 @@ func cmdApply(args []string) error {
 		phraseParts = append(phraseParts, a)
 	}
 	if len(phraseParts) == 0 {
-		return errors.New("usage: ViSeen apply [--sync-foot] [--yolo] <word1-word2-word3>")
+		return errors.New("usage: ViSeen apply [--sync-foot] [--yolo] <preset|word1-word2-word3>")
 	}
-	rawPhrase := strings.Join(phraseParts, "-")
-	st, err := codec.Decode(rawPhrase)
-	if err != nil {
-		return err
+	var st codec.State
+	if len(phraseParts) == 1 {
+		if pr, ok := lookupPreset(phraseParts[0]); ok {
+			st = pr.State
+		} else {
+			var err error
+			st, err = codec.Decode(phraseParts[0])
+			if err != nil {
+				return err
+			}
+		}
+	} else {
+		var err error
+		st, err = codec.Decode(strings.Join(phraseParts, "-"))
+		if err != nil {
+			return err
+		}
 	}
 	canonical := codec.MustEncode(st)
 	pal := color.Generate(st)
@@ -263,19 +281,28 @@ func cmdCurrent() error {
 func printUsage() {
 	fmt.Print(`ViSeen - Portable cross-platform eye-safe terminal configurator
 
-Usage:
-  ViSeen tune [--sync-foot]                    Interactive live terminal palette tuner
-  ViSeen apply [--sync-foot] [--yolo] <phrase> Decode, apply, and save a 3-word phrase
-  ViSeen init [--yolo]                         Silent fast-path restore for shell startup
-  ViSeen run [--yolo] <cmd> [args...]          Run a TUI/CLI through real-time TrueColor & OSC guard
-  ViSeen guard [status|on|off|set <opt> <val>] Configure universal guards (remap256|truecolor|prompt)
-  ViSeen yolo                                  Shortcut for 'ViSeen guard off' (disable all guards)
-  ViSeen install-hook [--shell <shell>]        Add idempotent init hook (bash|zsh|fish|pwsh|cmd)
-  ViSeen uninstall-hook [--shell <shell>]      Remove startup init hook from shell profile
-  ViSeen uninstall                             Reset colors, remove hooks, config, and binary
-  ViSeen export <format> [phrase]              Export static config (foot|alacritty|windows-terminal|wezterm)
-  ViSeen current                               Show active saved phrase and palette metrics
+Quick Safe Templates (instant apply & save):
+  ViSeen dark                                  Low-glare warm charcoal (default)
+  ViSeen light                                 Soft daylight paper stone
+  ViSeen sepia                                 Warm sepia book paper (4000K)
+  ViSeen amber                                 Night amber blue-light filter (2700K)
+  ViSeen forest                                Calm green-tinted dark mode
+  ViSeen nord                                  Cool balanced slate dark mode
+  ViSeen mono                                  Monochrome amber CRT
+  ViSeen presets                               List all templates with colors & phrases
+
+Commands:
+  ViSeen tune [--sync-foot]                    Interactive live tuner (arrows/hjkl, 1-7 presets)
+  ViSeen apply [--sync-foot] [--yolo] <name>   Apply a template name or 3-word phrase
+  ViSeen current                               Show active palette, colors, and WCAG contrast
   ViSeen reset                                 Restore terminal default colors
+  ViSeen install-hook [--shell <shell>]        Auto-apply on shell startup (bash|zsh|fish|pwsh|cmd)
+  ViSeen uninstall-hook [--shell <shell>]      Remove shell startup hook
+  ViSeen guard [status|on|off|set <opt> <val>] Configure universal guards (remap256|truecolor|prompt)
+  ViSeen yolo                                  Turn off universal guards (raw app colors)
+  ViSeen run [--yolo] <cmd> [args...]          Run a TUI/CLI through real-time color guard
+  ViSeen export <format> [phrase]              Export config (foot|alacritty|windows-terminal|wezterm)
+  ViSeen uninstall                             Reset colors, remove hooks, config, and binary
   ViSeen version                               Print version information
 `)
 }

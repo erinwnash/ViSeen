@@ -168,3 +168,21 @@ func TestRemoveMultiLineHookBlock(t *testing.T) {
 		t.Fatalf("surrounding lines lost:\n%s", s)
 	}
 }
+
+func TestPresetsValidAndWCAGCompliant(t *testing.T) {
+	if len(Presets) != 7 {
+		t.Fatalf("expected 7 presets, got %d", len(Presets))
+	}
+	for _, pr := range Presets {
+		if _, ok := lookupPreset(pr.Name); !ok {
+			t.Fatalf("lookupPreset(%q) failed", pr.Name)
+		}
+		if err := pr.State.Validate(); err != nil {
+			t.Fatalf("preset %q invalid state: %v", pr.Name, err)
+		}
+		pal := color.Generate(pr.State)
+		if pal.ActualContrast < 7.0 {
+			t.Fatalf("preset %q contrast %.2f < 7.0 (WCAG AAA)", pr.Name, pal.ActualContrast)
+		}
+	}
+}

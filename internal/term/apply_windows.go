@@ -130,9 +130,16 @@ func applyLegacyConhost(h windows.Handle, p color.Palette) error {
 	for winIdx, ansiIdx := range ansiToWin {
 		info.ColorTable[winIdx] = p.ANSI[ansiIdx].COLORREF()
 	}
-	// Map slot 0 to background and slot 7 to foreground for readable legacy defaults.
+
+	// Update BOTH the standard 0/7 slots AND the console's active background/foreground
+	// attribute slots (e.g., classic powershell.exe uses slot 5 for blue background and
+	// slot 6 for foreground, whereas cmd.exe uses slot 0 and slot 7).
+	bgSlot := (info.WAttributes >> 4) & 0x0F
+	fgSlot := info.WAttributes & 0x0F
 	info.ColorTable[0] = p.Background.COLORREF()
 	info.ColorTable[7] = p.Foreground.COLORREF()
+	info.ColorTable[bgSlot] = p.Background.COLORREF()
+	info.ColorTable[fgSlot] = p.Foreground.COLORREF()
 
 	r1, _, e1 = procSetConsoleScreenBufferInfoEx.Call(
 		uintptr(h),

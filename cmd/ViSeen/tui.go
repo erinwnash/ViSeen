@@ -83,6 +83,11 @@ func runTune(syncFoot bool) error {
 			}
 		case keyReset:
 			cur = codec.DefaultState()
+		case keyPreset1, keyPreset2, keyPreset3, keyPreset4, keyPreset5, keyPreset6, keyPreset7:
+			idx := int(key - keyPreset1)
+			if idx >= 0 && idx < len(Presets) {
+				cur = Presets[idx].State
+			}
 		case keyEnter:
 			phrase := codec.MustEncode(cur)
 			path, err := savePhrase(phrase)
@@ -132,6 +137,13 @@ const (
 	keyQuit
 	keyTogglePolarity
 	keyReset
+	keyPreset1
+	keyPreset2
+	keyPreset3
+	keyPreset4
+	keyPreset5
+	keyPreset6
+	keyPreset7
 )
 
 func parseKey(b []byte) tuiKey {
@@ -169,6 +181,20 @@ func parseKey(b []byte) tuiKey {
 		return keyTogglePolarity
 	case 'r', 'R':
 		return keyReset
+	case '1':
+		return keyPreset1
+	case '2':
+		return keyPreset2
+	case '3':
+		return keyPreset3
+	case '4':
+		return keyPreset4
+	case '5':
+		return keyPreset5
+	case '6':
+		return keyPreset6
+	case '7':
+		return keyPreset7
 	}
 	return keyNone
 }
@@ -278,7 +304,7 @@ func renderTUIFrame(s codec.State, p color.Palette, phrase string, selected int)
 
 	b.WriteString("\r\n ----------------------------------------------------------------------\r\n")
 	fmt.Fprintf(&b, " Phrase: \x1b[1;33m%s\x1b[0m\r\n", phrase)
-	b.WriteString(" Keys:   \x1b[90mArrows/hjkl: adjust | Tab/Space: light/dark | r: default | Enter: save | Esc/q: revert\x1b[0m\r\n")
+	b.WriteString(" Keys:   \x1b[90mArrows/hjkl: adjust | 1-7: presets | Tab: light/dark | Enter: save | Esc/q: revert\x1b[0m\r\n")
 
 	return b.Bytes()
 }

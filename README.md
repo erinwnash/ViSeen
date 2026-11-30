@@ -8,6 +8,24 @@ Works across **Windows** (`cmd.exe`, PowerShell, Windows Terminal, ConPTY, legac
 
 ---
 
+## Safe Templates (Instant One-Word Commands)
+
+Pick any built-in eye-safe template right away—no 3-word phrase needed:
+
+| Command | Template | Description |
+| :--- | :--- | :--- |
+| `ViSeen dark` | **Paper Stone Dark** | Low-glare warm charcoal (10:1 WCAG AAA, 5200K) |
+| `ViSeen light` | **Paper Stone Light** | Soft daylight stone, zero harsh white (5500K) |
+| `ViSeen sepia` | **Warm Sepia** | Book-paper light mode with blue-light filter (4000K) |
+| `ViSeen amber` | **Night Amber** | 2700K dark charcoal for late-night sessions |
+| `ViSeen forest` | **Forest Dark** | Calm green-tinted low-glare dark mode |
+| `ViSeen nord` | **Nordic Slate** | Cool balanced dark charcoal |
+| `ViSeen mono` | **Monochrome Amber** | Zero chromatic aberration retro amber |
+
+Run `ViSeen presets` to list all templates with their hex colors, WCAG contrast, and shareable 3-word phrase.
+
+---
+
 ## Quick Install
 
 ### Windows (`cmd.exe`)
