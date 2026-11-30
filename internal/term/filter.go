@@ -27,28 +27,28 @@ const (
 //   - Rogue OSC palette-hijack sequences (OSC 4, 10, 11, 12, 104, 110, 111, 112),
 //     dropping them so child TUIs cannot overwrite or reset your eye-safe palette.
 //
-// When YOLO is true, all bytes pass through untouched.
+// When noGuard is true, all bytes pass through untouched.
 type ColorFilter struct {
-	dst   io.Writer
-	state codec.State
-	yolo  bool
+	dst     io.Writer
+	state   codec.State
+	noGuard bool
 
 	fs  filterState
 	buf bytes.Buffer
 }
 
 // NewColorFilter wraps dst with a real-time eye-safe ANSI stream filter.
-func NewColorFilter(dst io.Writer, state codec.State, yolo bool) *ColorFilter {
+func NewColorFilter(dst io.Writer, state codec.State, noGuard bool) *ColorFilter {
 	return &ColorFilter{
-		dst:   dst,
-		state: state,
-		yolo:  yolo,
+		dst:     dst,
+		state:   state,
+		noGuard: noGuard,
 	}
 }
 
 // Write processes p byte-by-byte through the ANSI state machine and flushes to dst.
 func (f *ColorFilter) Write(p []byte) (int, error) {
-	if f.yolo {
+	if f.noGuard {
 		return f.dst.Write(p)
 	}
 

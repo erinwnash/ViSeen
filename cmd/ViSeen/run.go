@@ -15,11 +15,11 @@ import (
 // cmdRun executes a child command while filtering its stdout/stderr through
 // ViSeen's real-time TrueColor & rogue-OSC stream enforcer.
 func cmdRun(args []string) error {
-	yolo := isYOLOEnv()
+	noGuard := isNoGuardEnv()
 	i := 0
 	for i < len(args) {
-		if args[i] == "--yolo" {
-			yolo = true
+		if args[i] == "--no-guard" {
+			noGuard = true
 			i++
 		} else if args[i] == "--" {
 			i++
@@ -29,7 +29,7 @@ func cmdRun(args []string) error {
 		}
 	}
 	if i >= len(args) {
-		return errors.New("usage: ViSeen run [--yolo] <command> [args...]")
+		return errors.New("usage: ViSeen --run COMMAND")
 	}
 
 	st := codec.DefaultState()
@@ -41,17 +41,17 @@ func cmdRun(args []string) error {
 	guard := loadGuardSettings()
 	pal := color.Generate(st)
 
-	if !yolo {
+	if !noGuard {
 		_ = term.ApplyPaletteWithOptions(pal, guard.ApplyOptions())
 	}
 
 	cmd := exec.Command(args[i], args[i+1:]...)
 	cmd.Stdin = os.Stdin
-	cmd.Stdout = term.NewColorFilter(os.Stdout, st, yolo)
-	cmd.Stderr = term.NewColorFilter(os.Stderr, st, yolo)
+	cmd.Stdout = term.NewColorFilter(os.Stdout, st, noGuard)
+	cmd.Stderr = term.NewColorFilter(os.Stderr, st, noGuard)
 
 	// Strip COLORTERM from child environment when TrueColor suppression is active.
-	if !yolo && guard.SuppressTrueColor {
+	if !noGuard && guard.SuppressTrueColor {
 		env := make([]string, 0, len(os.Environ()))
 		for _, kv := range os.Environ() {
 			if strings.HasPrefix(strings.ToUpper(kv), "COLORTERM=") {
@@ -65,7 +65,7 @@ func cmdRun(args []string) error {
 	runErr := cmd.Run()
 
 	// Re-apply palette on exit so no child program can leave the terminal hijacked.
-	if !yolo {
+	if !noGuard {
 		_ = term.ApplyPaletteWithOptions(pal, guard.ApplyOptions())
 	}
 

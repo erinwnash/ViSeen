@@ -15,6 +15,7 @@ import (
 var version = "dev"
 
 func main() {
+	cleanupOldBinary()
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "ViSeen: %v\n", err)
 		os.Exit(1)
@@ -47,7 +48,7 @@ func run(args []string) error {
 		return cmdGuard([]string{"status"})
 	case "guard-on":
 		return cmdGuard([]string{"on"})
-	case "guard-off", "yolo":
+	case "guard-off":
 		return cmdGuard([]string{"off"})
 	case "guard-remap256-on":
 		return cmdGuard([]string{"set", "remap256", "on"})
@@ -71,6 +72,8 @@ func run(args []string) error {
 		return cmdUninstallHook([]string{"--shell", strings.TrimPrefix(cmd, "uninstall-hook-")})
 	case "uninstall", "remove":
 		return cmdUninstall()
+	case "update", "self-update":
+		return cmdUpdate()
 	case "export":
 		return cmdExport(rest)
 	case "export-foot", "export-alacritty", "export-windows-terminal", "export-wezterm":
@@ -95,15 +98,15 @@ func run(args []string) error {
 
 func cmdApply(args []string) error {
 	syncFoot := false
-	yolo := isYOLOEnv()
+	noGuard := isNoGuardEnv()
 	var phraseParts []string
 	for _, a := range args {
 		if a == "--sync-foot" {
 			syncFoot = true
 			continue
 		}
-		if a == "--yolo" {
-			yolo = true
+		if a == "--no-guard" {
+			noGuard = true
 			continue
 		}
 		if strings.HasPrefix(a, "-") {
@@ -112,7 +115,7 @@ func cmdApply(args []string) error {
 		phraseParts = append(phraseParts, a)
 	}
 	if len(phraseParts) == 0 {
-		return errors.New("usage: ViSeen apply [--sync-foot] [--yolo] <preset|word1-word2-word3>")
+		return errors.New("usage: ViSeen --apply word1-word2-word3")
 	}
 	var st codec.State
 	if len(phraseParts) == 1 {
@@ -136,7 +139,7 @@ func cmdApply(args []string) error {
 	pal := color.Generate(st)
 
 	opts := loadGuardSettings().ApplyOptions()
-	if yolo {
+	if noGuard {
 		opts.Remap256 = false
 	}
 	if err := term.ApplyPaletteWithOptions(pal, opts); err != nil {
@@ -159,10 +162,10 @@ func cmdApply(args []string) error {
 
 // cmdInit is the silent fast-path (<5ms) invoked by shell startup hooks.
 func cmdInit(args []string) error {
-	yolo := isYOLOEnv()
+	noGuard := isNoGuardEnv()
 	for _, a := range args {
-		if a == "--yolo" {
-			yolo = true
+		if a == "--no-guard" {
+			noGuard = true
 		}
 	}
 	phrase, err := loadSavedPhrase()
@@ -179,7 +182,7 @@ func cmdInit(args []string) error {
 		return nil
 	}
 	opts := loadGuardSettings().ApplyOptions()
-	if yolo {
+	if noGuard {
 		opts.Remap256 = false
 	}
 	_ = term.ApplyPaletteWithOptions(color.Generate(st), opts)
@@ -329,17 +332,18 @@ AUTO-APPLY ON SHELL STARTUP:
 UNIVERSAL COLOR GUARD (blocks apps from hijacking your colors; ON by default):
   ViSeen --guard-status         Show which protections are currently ON or OFF
   ViSeen --guard-on             Turn all protections ON
-  ViSeen --guard-off            Turn all protections OFF (same as: ViSeen --yolo)
+  ViSeen --guard-off            Turn all protections OFF (allow raw app colors)
   ViSeen --guard-remap256-off   Disable 256-color remapping (use -on to re-enable)
   ViSeen --guard-truecolor-off  Allow raw 24-bit TrueColor apps (use -on to re-enable)
   ViSeen --guard-prompt-off     Stop re-applying on each prompt (use -on to re-enable)
   ViSeen --run COMMAND          Run a stubborn TrueColor app through live color filtering
 
-EXPORT & UNINSTALL:
+EXPORT, UPDATE & UNINSTALL:
   ViSeen --export-windows-terminal   Print a Windows Terminal JSON color scheme
   ViSeen --export-alacritty          Print an Alacritty TOML color config
   ViSeen --export-foot               Print a foot INI color config
   ViSeen --export-wezterm            Print a WezTerm Lua color config
+  ViSeen --update                    Download and install the latest ViSeen release
   ViSeen --uninstall                 Reset colors and remove hooks, config, and ViSeen
   ViSeen --version                   Show ViSeen version
 

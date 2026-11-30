@@ -96,7 +96,7 @@ ViSeen --uninstall-hook
 # Universal color-hijack guards (all ON by default)
 ViSeen --guard-status
 ViSeen --guard-on
-ViSeen --guard-off          # or: ViSeen --yolo
+ViSeen --guard-off
 ViSeen --guard-remap256-off
 ViSeen --guard-truecolor-off
 ViSeen --guard-prompt-off
@@ -109,6 +109,9 @@ ViSeen --export-windows-terminal
 ViSeen --export-alacritty
 ViSeen --export-foot
 ViSeen --export-wezterm
+
+# Self-update to the latest SHA256-verified release
+ViSeen --update
 
 # Reset colors and completely uninstall ViSeen
 ViSeen --uninstall

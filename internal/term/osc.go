@@ -78,6 +78,10 @@ func BuildOSCSequenceWithOptions(p color.Palette, opts ApplyOptions) []byte {
 		buf.WriteString("\x1b[4 q")
 	}
 
+	// Reset any active SGR text/background attribute so subsequent text immediately
+	// renders with the newly applied OSC 10 foreground and OSC 11 background.
+	buf.WriteString("\x1b[0m")
+
 	raw := buf.Bytes()
 	if os.Getenv("TMUX") != "" {
 		return wrapTmuxPassthrough(raw)

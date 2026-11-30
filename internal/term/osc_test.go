@@ -62,7 +62,7 @@ func TestFormatFootConfig(t *testing.T) {
 	}
 }
 
-func TestBuildOSCSequence256VsYOLO(t *testing.T) {
+func TestBuildOSCSequence256Vs16(t *testing.T) {
 	t.Setenv("TMUX", "")
 	p := color.Generate(codec.DefaultState())
 
@@ -123,11 +123,11 @@ func TestColorFilterClampsTrueColorAndBlocksHijackOSC(t *testing.T) {
 		t.Fatalf("normal text lost: %q", out)
 	}
 
-	// YOLO mode passes everything through untouched.
-	var yoloDst bytes.Buffer
-	yf := NewColorFilter(&yoloDst, st, true)
-	_, _ = yf.Write([]byte(input))
-	if yoloDst.String() != input {
-		t.Fatalf("YOLO filter altered stream")
+	// Pass-through mode (noGuard=true) leaves stream untouched.
+	var rawDst bytes.Buffer
+	rf := NewColorFilter(&rawDst, st, true)
+	_, _ = rf.Write([]byte(input))
+	if rawDst.String() != input {
+		t.Fatalf("noGuard filter altered stream")
 	}
 }

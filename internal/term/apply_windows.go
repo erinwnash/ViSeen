@@ -15,6 +15,7 @@ var (
 	kernel32                         = syscall.NewLazyDLL("kernel32.dll")
 	procGetConsoleScreenBufferInfoEx = kernel32.NewProc("GetConsoleScreenBufferInfoEx")
 	procSetConsoleScreenBufferInfoEx = kernel32.NewProc("SetConsoleScreenBufferInfoEx")
+	procSetConsoleTextAttribute      = kernel32.NewProc("SetConsoleTextAttribute")
 )
 
 type coord struct {
@@ -148,5 +149,6 @@ func applyLegacyConhost(h windows.Handle, p color.Palette) error {
 	if r1 == 0 {
 		return e1
 	}
+	_ = windows.SetConsoleTextAttribute(h, info.WAttributes)
 	return nil
 }

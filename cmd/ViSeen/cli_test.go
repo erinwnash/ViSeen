@@ -125,7 +125,7 @@ func TestGuardSettingsDefaultAndToggle(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("APPDATA", dir)
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	t.Setenv("VISEEN_YOLO", "")
+	t.Setenv("VISEEN_NO_GUARD", "")
 
 	g := loadGuardSettings()
 	if !g.Remap256 || !g.SuppressTrueColor || !g.PromptGuard {
@@ -140,11 +140,11 @@ func TestGuardSettingsDefaultAndToggle(t *testing.T) {
 		t.Fatalf("expected only Remap256 OFF, got %+v", g)
 	}
 
-	// VISEEN_YOLO=1 overrides all guards OFF without modifying files.
-	t.Setenv("VISEEN_YOLO", "1")
+	// VISEEN_NO_GUARD=1 overrides all guards OFF without modifying files.
+	t.Setenv("VISEEN_NO_GUARD", "1")
 	g = loadGuardSettings()
 	if g.Remap256 || g.SuppressTrueColor || g.PromptGuard {
-		t.Fatalf("expected VISEEN_YOLO=1 to disable all guards, got %+v", g)
+		t.Fatalf("expected VISEEN_NO_GUARD=1 to disable all guards, got %+v", g)
 	}
 }
 
