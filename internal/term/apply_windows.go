@@ -149,6 +149,6 @@ func applyLegacyConhost(h windows.Handle, p color.Palette) error {
 	if r1 == 0 {
 		return e1
 	}
-	_ = windows.SetConsoleTextAttribute(h, info.WAttributes)
+	_, _, _ = procSetConsoleTextAttribute.Call(uintptr(h), uintptr(info.WAttributes))
 	return nil
 }
