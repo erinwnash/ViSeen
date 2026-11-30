@@ -1,6 +1,8 @@
 # `ViSeen`
 
-A single-binary, zero-Cgo, cross-platform CLI utility that dynamically configures eye-safe terminal color palettes via ANSI OSC escape sequences—encoded deterministically as a 3-word mnemonic phrase.
+A single-binary, zero-Cgo, cross-platform CLI utility that dynamically configures eye-safe terminal color palettes via ANSI OSC escape sequences (and Win32 Console API on Windows `cmd.exe`)—encoded deterministically as a 3-word mnemonic phrase.
+
+![ViSeen in operation from C:\>](docs/screenshot.png)
 
 Works across **Windows** (`cmd.exe`, PowerShell, Windows Terminal, ConPTY, legacy `conhost.exe`), **macOS** (`Terminal.app`, iTerm2), and **Linux** (`foot`, Alacritty, Kitty, GNOME Terminal, WezTerm, raw TTY, SSH, and `tmux`).
 
@@ -64,7 +66,16 @@ ViSeen tune
 ViSeen apply [--sync-foot] <word1-word2-word3>
 
 # Silent fast-path (<5ms) restore for shell startup profiles
-ViSeen init
+ViSeen init [--yolo]
+
+# Run any stubborn 24-bit TrueColor TUI/CLI through real-time color & OSC enforcement
+ViSeen run [--yolo] <command> [args...]
+
+# Toggle universal color-hijack guards (all ON by default)
+ViSeen guard status
+ViSeen guard on
+ViSeen guard off          # or: ViSeen yolo
+ViSeen guard set <remap256|truecolor|prompt> <on|off>
 
 # Safely install or remove an idempotent startup hook (bash, zsh, fish, pwsh, cmd)
 ViSeen install-hook [--shell <bash|zsh|fish|pwsh|cmd>]

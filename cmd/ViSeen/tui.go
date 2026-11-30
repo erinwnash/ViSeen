@@ -50,9 +50,10 @@ func runTune(syncFoot bool) error {
 	selected := 0
 	buf := make([]byte, 16)
 
+	applyOpts := loadGuardSettings().ApplyOptions()
 	render := func() {
 		pal := color.Generate(cur)
-		_ = term.ApplyPalette(pal)
+		_ = term.ApplyPaletteWithOptions(pal, applyOpts)
 		phrase := codec.MustEncode(cur)
 		_, _ = os.Stdout.Write(renderTUIFrame(cur, pal, phrase, selected))
 	}

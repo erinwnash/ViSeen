@@ -11,8 +11,8 @@ import (
 	"github.com/erinwnash/ViSeen/internal/color"
 )
 
-func applyPlatform(p color.Palette) error {
-	if err := writeRawPlatform(BuildOSCSequence(p)); err != nil {
+func applyPlatform(p color.Palette, opts ApplyOptions) error {
+	if err := writeRawPlatform(BuildOSCSequenceWithOptions(p, opts)); err != nil {
 		return err
 	}
 	if runtime.GOOS == "darwin" && os.Getenv("TERM_PROGRAM") == "Apple_Terminal" {

@@ -53,18 +53,19 @@ func openConOut() (windows.Handle, error) {
 	)
 }
 
-func applyPlatform(p color.Palette) error {
+func applyPlatform(p color.Palette, opts ApplyOptions) error {
+	seq := BuildOSCSequenceWithOptions(p, opts)
 	h, err := openConOut()
 	if err != nil {
 		// Likely running under a PTY (e.g., Git Bash / MSYS2 / SSH) without a Win32 console.
-		_, werr := os.Stdout.Write(BuildOSCSequence(p))
+		_, werr := os.Stdout.Write(seq)
 		return werr
 	}
 	defer windows.CloseHandle(h)
 
 	var mode uint32
 	if err := windows.GetConsoleMode(h, &mode); err != nil {
-		_, werr := os.Stdout.Write(BuildOSCSequence(p))
+		_, werr := os.Stdout.Write(seq)
 		return werr
 	}
 
@@ -75,7 +76,14 @@ func applyPlatform(p color.Palette) error {
 		}
 	}
 
-	seq := BuildOSCSequence(p)
+	// Classic Windows 10/11 conhost.exe (standalone cmd.exe) enables VT processing
+	// for SGR codes but ignores OSC 4/10/11 palette sequences; updating the Win32
+	// console color table ensures standalone cmd.exe applies the palette immediately,
+	// while emitting OSC below handles Windows Terminal, ConPTY, WezTerm, and Alacritty.
+	if os.Getenv("WT_SESSION") == "" {
+		_ = applyLegacyConhost(h, p)
+	}
+
 	var written uint32
 	return windows.WriteFile(h, seq, &written, nil)
 }

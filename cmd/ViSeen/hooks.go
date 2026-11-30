@@ -9,6 +9,8 @@ import (
 )
 
 const (
+	hookBlockBegin   = "# viseen-init-begin"
+	hookBlockEnd     = "# viseen-init-end"
 	hookMarker       = "viseen-init"
 	legacyHookMarker = "eyesafe-init"
 )
@@ -69,14 +71,59 @@ func installHook(shellName string) (string, bool, error) {
 		return "", false, err
 	}
 
+	// Static, eval-free snippets that check opt-out flag files so users can toggle
+	// TrueColor suppression or prompt re-enforcement dynamically via "ViSeen guard".
 	var snippet string
 	switch shellName {
-	case "bash", "zsh":
-		snippet = "# viseen-init\ncommand -v ViSeen >/dev/null 2>&1 && ViSeen init\n"
+	case "bash":
+		snippet = `# viseen-init-begin
+if command -v ViSeen >/dev/null 2>&1; then
+  [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/viseen/no-truecolor-suppress" ] && unset COLORTERM
+  ViSeen init
+  _viseen_prompt() { [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/viseen/no-prompt-guard" ] && ViSeen init; }
+  case ";${PROMPT_COMMAND:-};" in *";_viseen_prompt;"*) ;; *) PROMPT_COMMAND="_viseen_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;; esac
+fi
+# viseen-init-end
+`
+	case "zsh":
+		snippet = `# viseen-init-begin
+if command -v ViSeen >/dev/null 2>&1; then
+  [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/viseen/no-truecolor-suppress" ] && unset COLORTERM
+  ViSeen init
+  _viseen_precmd() { [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/viseen/no-prompt-guard" ] && ViSeen init; }
+  precmd_functions+=(_viseen_precmd)
+fi
+# viseen-init-end
+`
 	case "fish":
-		snippet = "# viseen-init\nif type -q ViSeen; ViSeen init; end\n"
+		snippet = `# viseen-init-begin
+if type -q ViSeen
+  set -l _vc (set -q XDG_CONFIG_HOME; and echo $XDG_CONFIG_HOME; or echo $HOME/.config)/viseen
+  if not test -f "$_vc/no-truecolor-suppress"; set -e COLORTERM; end
+  ViSeen init
+  function _viseen_prompt --on-event fish_prompt
+    set -l _vc (set -q XDG_CONFIG_HOME; and echo $XDG_CONFIG_HOME; or echo $HOME/.config)/viseen
+    if not test -f "$_vc/no-prompt-guard"; ViSeen init; end
+  end
+end
+# viseen-init-end
+`
 	case "pwsh", "powershell":
-		snippet = "# viseen-init\nif (Get-Command ViSeen -ErrorAction SilentlyContinue) { ViSeen init }\n"
+		snippet = `# viseen-init-begin
+if (Get-Command ViSeen -ErrorAction SilentlyContinue) {
+  $_vc = Join-Path $env:APPDATA "viseen"
+  if (-not (Test-Path (Join-Path $_vc "no-truecolor-suppress"))) { Remove-Item Env:COLORTERM -ErrorAction SilentlyContinue }
+  ViSeen init
+  if (-not (Get-Variable -Name _viseen_orig_prompt -ErrorAction SilentlyContinue)) {
+    $global:_viseen_orig_prompt = $function:prompt
+    function global:prompt {
+      if (-not (Test-Path (Join-Path $env:APPDATA "viseen\no-prompt-guard"))) { ViSeen init }
+      & $global:_viseen_orig_prompt
+    }
+  }
+}
+# viseen-init-end
+`
 	}
 	return appendHookFile(path, snippet)
 }
@@ -112,7 +159,7 @@ func appendHookFile(path, snippet string) (string, bool, error) {
 		if err != nil {
 			return path, false, err
 		}
-		if strings.Contains(string(existing), hookMarker) {
+		if strings.Contains(string(existing), hookBlockBegin) || strings.Contains(string(existing), hookMarker) {
 			return path, true, nil
 		}
 	} else if !os.IsNotExist(err) {
@@ -135,8 +182,8 @@ func appendHookFile(path, snippet string) (string, bool, error) {
 	return path, false, nil
 }
 
-// removeHookFile removes the # viseen-init (or legacy # eyesafe-init) marker and its command line.
-// Returns (path, removed, err).
+// removeHookFile removes the # viseen-init-begin..end block (and any legacy single-line
+// # viseen-init / # eyesafe-init hook). Returns (path, removed, err).
 func removeHookFile(path string) (string, bool, error) {
 	fi, err := os.Lstat(path)
 	if err != nil {
@@ -153,15 +200,26 @@ func removeHookFile(path string) (string, bool, error) {
 		return path, false, err
 	}
 	text := string(data)
-	if !strings.Contains(text, hookMarker) && !strings.Contains(text, legacyHookMarker) {
+	if !strings.Contains(text, hookBlockBegin) && !strings.Contains(text, hookMarker) && !strings.Contains(text, legacyHookMarker) {
 		return path, false, nil
 	}
 
 	lines := strings.Split(text, "\n")
 	out := make([]string, 0, len(lines))
+	inBlock := false
 	skipNext := false
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
+		if trimmed == hookBlockBegin {
+			inBlock = true
+			continue
+		}
+		if inBlock {
+			if trimmed == hookBlockEnd {
+				inBlock = false
+			}
+			continue
+		}
 		if trimmed == "# "+hookMarker || trimmed == "# "+legacyHookMarker {
 			skipNext = true
 			continue

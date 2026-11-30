@@ -101,3 +101,40 @@ func TestWarmthAttenuatesBlueLightMonotonically(t *testing.T) {
 		t.Fatalf("expected noticeable blue-light attenuation at 2700K, got B/R=%.3f", prevRatio)
 	}
 }
+
+func TestClampRGBAndGenerate256(t *testing.T) {
+	st := codec.State{
+		BgLuminance: 54,
+		Contrast:    8,
+		Warmth:      12,
+		ChromaCap:   4, // Low chroma cap
+		Palette:     0,
+		CursorStyle: codec.CursorBlock,
+	}
+	// Harsh neon magenta (#ff00ff) should be softened & chroma-clamped.
+	clamped := ClampRGB(RGB{255, 0, 255}, st)
+	ok := RGBToOKLCH(clamped)
+	if ok.C > ChromaCapValue(st.ChromaCap)+0.03 {
+		t.Fatalf("ClampRGB did not clamp chroma: got %.3f, cap %.3f", ok.C, ChromaCapValue(st.ChromaCap))
+	}
+	// Pure black & pure white should be softened away from harsh extremes.
+	if c := ClampRGB(RGB{0, 0, 0}, st); c == (RGB{0, 0, 0}) {
+		t.Fatalf("expected pure black to be softened, got %s", c.Hex())
+	}
+	if c := ClampRGB(RGB{255, 255, 255}, st); c == (RGB{255, 255, 255}) {
+		t.Fatalf("expected pure white to be softened, got %s", c.Hex())
+	}
+
+	p := Generate(st)
+	full := Generate256(st, p)
+	for i := 0; i < 16; i++ {
+		if full[i] != p.ANSI[i] {
+			t.Fatalf("Generate256[%d] mismatch", i)
+		}
+	}
+	for i := 16; i < 256; i++ {
+		if full[i] != p.Extended[i-16] {
+			t.Fatalf("Generate256[%d] != Palette.Extended[%d]", i, i-16)
+		}
+	}
+}

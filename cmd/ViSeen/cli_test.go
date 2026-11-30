@@ -120,3 +120,51 @@ func TestTUIRenderAndAdjustState(t *testing.T) {
 		t.Fatal("rendered TUI frame missing header")
 	}
 }
+
+func TestGuardSettingsDefaultAndToggle(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("APPDATA", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("VISEEN_YOLO", "")
+
+	g := loadGuardSettings()
+	if !g.Remap256 || !g.SuppressTrueColor || !g.PromptGuard {
+		t.Fatalf("expected all guards ON by default, got %+v", g)
+	}
+
+	if err := setGuardFlag(flagNoRemap256, false); err != nil {
+		t.Fatal(err)
+	}
+	g = loadGuardSettings()
+	if g.Remap256 || !g.SuppressTrueColor || !g.PromptGuard {
+		t.Fatalf("expected only Remap256 OFF, got %+v", g)
+	}
+
+	// VISEEN_YOLO=1 overrides all guards OFF without modifying files.
+	t.Setenv("VISEEN_YOLO", "1")
+	g = loadGuardSettings()
+	if g.Remap256 || g.SuppressTrueColor || g.PromptGuard {
+		t.Fatalf("expected VISEEN_YOLO=1 to disable all guards, got %+v", g)
+	}
+}
+
+func TestRemoveMultiLineHookBlock(t *testing.T) {
+	dir := t.TempDir()
+	profile := filepath.Join(dir, ".bashrc")
+	block := "# viseen-init-begin\nfoo\nbar\n# viseen-init-end\n"
+	if err := os.WriteFile(profile, []byte("keep-top\n"+block+"keep-bottom\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, removed, err := removeHookFile(profile)
+	if err != nil || !removed {
+		t.Fatalf("removeHookFile: removed=%v err=%v", removed, err)
+	}
+	after, _ := os.ReadFile(profile)
+	s := string(after)
+	if strings.Contains(s, "viseen-init") || strings.Contains(s, "foo") {
+		t.Fatalf("block not removed:\n%s", s)
+	}
+	if !strings.Contains(s, "keep-top") || !strings.Contains(s, "keep-bottom") {
+		t.Fatalf("surrounding lines lost:\n%s", s)
+	}
+}

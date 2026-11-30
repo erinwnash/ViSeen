@@ -61,3 +61,73 @@ func TestFormatFootConfig(t *testing.T) {
 		t.Fatalf("unexpected foot config:\n%s", out)
 	}
 }
+
+func TestBuildOSCSequence256VsYOLO(t *testing.T) {
+	t.Setenv("TMUX", "")
+	p := color.Generate(codec.DefaultState())
+
+	seq256 := string(BuildOSCSequenceWithOptions(p, ApplyOptions{Remap256: true}))
+	if !strings.Contains(seq256, ";16;") || !strings.Contains(seq256, ";255;") {
+		t.Fatal("Remap256=true should emit OSC 4 slots 16..255")
+	}
+
+	seq16 := string(BuildOSCSequenceWithOptions(p, ApplyOptions{Remap256: false}))
+	if strings.Contains(seq16, ";16;") || strings.Contains(seq16, ";255;") {
+		t.Fatal("Remap256=false should only emit OSC 4 slots 0..15")
+	}
+}
+
+func TestColorFilterClampsTrueColorAndBlocksHijackOSC(t *testing.T) {
+	st := codec.State{
+		BgLuminance: 54,
+		Contrast:    8,
+		Warmth:      12,
+		ChromaCap:   3,
+		Palette:     0,
+		CursorStyle: codec.CursorBlock,
+	}
+
+	var dst bytes.Buffer
+	f := NewColorFilter(&dst, st, false)
+
+	// Mix of: window title OSC 0 (allowed), rogue OSC 11 (blocked), rogue OSC 104 ST (blocked),
+	// 24-bit TrueColor neon magenta (clamped), colon TrueColor (clamped), and normal text.
+	input := "\x1b]0;My Title\x07" +
+		"\x1b]11;#ffffff\x07" +
+		"\x1b]104\x1b\\" +
+		"\x1b[1;38;2;255;0;255mHELLO\x1b[0m" +
+		"\x1b[48:2:0:255:0mWORLD\x1b[0m"
+
+	// Write in tiny 3-byte chunks to verify streaming state machine across boundaries.
+	for i := 0; i < len(input); i += 3 {
+		end := i + 3
+		if end > len(input) {
+			end = len(input)
+		}
+		if _, err := f.Write([]byte(input[i:end])); err != nil {
+			t.Fatalf("Write failed: %v", err)
+		}
+	}
+
+	out := dst.String()
+	if !strings.Contains(out, "\x1b]0;My Title\x07") {
+		t.Fatalf("non-palette OSC 0 title should be preserved, got %q", out)
+	}
+	if strings.Contains(out, "\x1b]11;") || strings.Contains(out, "\x1b]104") {
+		t.Fatalf("rogue palette hijack OSC was not blocked: %q", out)
+	}
+	if strings.Contains(out, "38;2;255;0;255") || strings.Contains(out, "48:2:0:255:0") {
+		t.Fatalf("raw neon TrueColor was not clamped: %q", out)
+	}
+	if !strings.Contains(out, "HELLO") || !strings.Contains(out, "WORLD") {
+		t.Fatalf("normal text lost: %q", out)
+	}
+
+	// YOLO mode passes everything through untouched.
+	var yoloDst bytes.Buffer
+	yf := NewColorFilter(&yoloDst, st, true)
+	_, _ = yf.Write([]byte(input))
+	if yoloDst.String() != input {
+		t.Fatalf("YOLO filter altered stream")
+	}
+}

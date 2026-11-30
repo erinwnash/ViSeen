@@ -31,9 +31,15 @@ func run(args []string) error {
 	case "apply":
 		return cmdApply(args[1:])
 	case "init":
-		return cmdInit()
+		return cmdInit(args[1:])
 	case "tune":
 		return cmdTune(args[1:])
+	case "run":
+		return cmdRun(args[1:])
+	case "guard":
+		return cmdGuard(args[1:])
+	case "yolo":
+		return cmdGuard([]string{"off"})
 	case "install-hook":
 		return cmdInstallHook(args[1:])
 	case "uninstall-hook":
@@ -59,10 +65,15 @@ func run(args []string) error {
 
 func cmdApply(args []string) error {
 	syncFoot := false
+	yolo := isYOLOEnv()
 	var phraseParts []string
 	for _, a := range args {
 		if a == "--sync-foot" {
 			syncFoot = true
+			continue
+		}
+		if a == "--yolo" {
+			yolo = true
 			continue
 		}
 		if strings.HasPrefix(a, "-") {
@@ -71,7 +82,7 @@ func cmdApply(args []string) error {
 		phraseParts = append(phraseParts, a)
 	}
 	if len(phraseParts) == 0 {
-		return errors.New("usage: ViSeen apply [--sync-foot] <word1-word2-word3>")
+		return errors.New("usage: ViSeen apply [--sync-foot] [--yolo] <word1-word2-word3>")
 	}
 	rawPhrase := strings.Join(phraseParts, "-")
 	st, err := codec.Decode(rawPhrase)
@@ -81,7 +92,11 @@ func cmdApply(args []string) error {
 	canonical := codec.MustEncode(st)
 	pal := color.Generate(st)
 
-	if err := term.ApplyPalette(pal); err != nil {
+	opts := loadGuardSettings().ApplyOptions()
+	if yolo {
+		opts.Remap256 = false
+	}
+	if err := term.ApplyPaletteWithOptions(pal, opts); err != nil {
 		return err
 	}
 	path, err := savePhrase(canonical)
@@ -100,7 +115,13 @@ func cmdApply(args []string) error {
 }
 
 // cmdInit is the silent fast-path (<5ms) invoked by shell startup hooks.
-func cmdInit() error {
+func cmdInit(args []string) error {
+	yolo := isYOLOEnv()
+	for _, a := range args {
+		if a == "--yolo" {
+			yolo = true
+		}
+	}
 	phrase, err := loadSavedPhrase()
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -114,7 +135,11 @@ func cmdInit() error {
 	if err != nil {
 		return nil
 	}
-	_ = term.ApplyPalette(color.Generate(st))
+	opts := loadGuardSettings().ApplyOptions()
+	if yolo {
+		opts.Remap256 = false
+	}
+	_ = term.ApplyPaletteWithOptions(color.Generate(st), opts)
 	return nil
 }
 
@@ -240,8 +265,11 @@ func printUsage() {
 
 Usage:
   ViSeen tune [--sync-foot]                    Interactive live terminal palette tuner
-  ViSeen apply [--sync-foot] <w1-w2-w3>        Decode, apply, and save a 3-word phrase
-  ViSeen init                                  Silent fast-path restore for shell startup
+  ViSeen apply [--sync-foot] [--yolo] <phrase> Decode, apply, and save a 3-word phrase
+  ViSeen init [--yolo]                         Silent fast-path restore for shell startup
+  ViSeen run [--yolo] <cmd> [args...]          Run a TUI/CLI through real-time TrueColor & OSC guard
+  ViSeen guard [status|on|off|set <opt> <val>] Configure universal guards (remap256|truecolor|prompt)
+  ViSeen yolo                                  Shortcut for 'ViSeen guard off' (disable all guards)
   ViSeen install-hook [--shell <shell>]        Add idempotent init hook (bash|zsh|fish|pwsh|cmd)
   ViSeen uninstall-hook [--shell <shell>]      Remove startup init hook from shell profile
   ViSeen uninstall                             Reset colors, remove hooks, config, and binary

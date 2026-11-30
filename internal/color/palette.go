@@ -12,6 +12,7 @@ type Palette struct {
 	Foreground     RGB
 	Cursor         RGB
 	ANSI           [16]RGB
+	Extended       [240]RGB // Remapped xterm-256 colors (slots 16..255)
 	CursorStyle    codec.CursorStyle
 	TargetContrast float64
 	ActualContrast float64
@@ -115,11 +116,17 @@ func Generate(s codec.State) Palette {
 		ansi[9+i] = solveForContrast(bgRGB, isLight, brightContrast, cBright, hue, s.Warmth)
 	}
 
+	var extended [240]RGB
+	for i := 0; i < 240; i++ {
+		extended[i] = ClampRGB(standardXterm256RGB(16+i), s)
+	}
+
 	return Palette{
 		Background:     bgRGB,
 		Foreground:     fgRGB,
 		Cursor:         cursorRGB,
 		ANSI:           ansi,
+		Extended:       extended,
 		CursorStyle:    s.CursorStyle,
 		TargetContrast: targetContrast,
 		ActualContrast: actualContrast,
