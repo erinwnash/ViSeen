@@ -1,0 +1,103 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/erinwnash/ViSeen/internal/codec"
+	"github.com/erinwnash/ViSeen/internal/color"
+)
+
+func TestExporters(t *testing.T) {
+	st := codec.DefaultState()
+	phrase := codec.MustEncode(st)
+	p := color.Generate(st)
+
+	// Windows Terminal must be valid JSON.
+	wt, err := exportPalette("windows-terminal", p, phrase)
+	if err != nil {
+		t.Fatalf("export windows-terminal: %v", err)
+	}
+	var parsed map[string]string
+	if err := json.Unmarshal([]byte(wt), &parsed); err != nil {
+		t.Fatalf("windows-terminal export is not valid JSON: %v\n%s", err, wt)
+	}
+	if parsed["background"] != p.Background.Hex() {
+		t.Fatalf("windows-terminal background = %q, want %q", parsed["background"], p.Background.Hex())
+	}
+
+	for _, format := range []string{"foot", "alacritty", "wezterm"} {
+		out, err := exportPalette(format, p, phrase)
+		if err != nil {
+			t.Fatalf("export %s: %v", format, err)
+		}
+		if len(out) == 0 {
+			t.Fatalf("export %s returned empty output", format)
+		}
+	}
+
+	if _, err := exportPalette("invalid-format", p, phrase); err == nil {
+		t.Fatal("expected error for unsupported export format")
+	}
+}
+
+func TestAppendHookFileIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	profile := filepath.Join(dir, ".bashrc")
+	snippet := "# eyesafe-init\ncommand -v eyesafe >/dev/null 2>&1 && eyesafe init\n"
+
+	_, already, err := appendHookFile(profile, snippet)
+	if err != nil || already {
+		t.Fatalf("first install: already=%v err=%v", already, err)
+	}
+
+	_, already, err = appendHookFile(profile, snippet)
+	if err != nil || !already {
+		t.Fatalf("second install should be idempotent: already=%v err=%v", already, err)
+	}
+
+	content, err := os.ReadFile(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(content), hookMarker) != 1 {
+		t.Fatalf("expected hookMarker once, got:\n%s", string(content))
+	}
+}
+
+func TestConfigSaveAndLoad(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("APPDATA", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+
+	phrase := codec.MustEncode(codec.DefaultState())
+	if _, err := savePhrase(phrase); err != nil {
+		t.Fatalf("savePhrase: %v", err)
+	}
+	got, err := loadSavedPhrase()
+	if err != nil {
+		t.Fatalf("loadSavedPhrase: %v", err)
+	}
+	if got != phrase {
+		t.Fatalf("loadSavedPhrase = %q, want %q", got, phrase)
+	}
+}
+
+func TestTUIRenderAndAdjustState(t *testing.T) {
+	st := codec.DefaultState()
+	adjustState(&st, 0, -100)
+	if st.BgLuminance != 0 {
+		t.Fatalf("expected BgLuminance clamped to 0, got %d", st.BgLuminance)
+	}
+	adjustState(&st, 0, 100)
+	if st.BgLuminance != codec.MaxBgLuminance {
+		t.Fatalf("expected BgLuminance clamped to %d, got %d", codec.MaxBgLuminance, st.BgLuminance)
+	}
+	frame := renderTUIFrame(st, color.Generate(st), codec.MustEncode(st), 0)
+	if !strings.Contains(string(frame), "eyesafe tune") {
+		t.Fatal("rendered TUI frame missing header")
+	}
+}

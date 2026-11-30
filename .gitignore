@@ -1,8 +1,8 @@
 # Build outputs
 /dist/
 /bin/
-eyesafe
-eyesafe.exe
+/eyesafe
+/eyesafe.exe
 
 # Test & coverage
 *.test

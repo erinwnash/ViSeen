@@ -1,0 +1,223 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/erinwnash/ViSeen/internal/codec"
+	"github.com/erinwnash/ViSeen/internal/color"
+	"github.com/erinwnash/ViSeen/internal/term"
+)
+
+// version is overridden at build time via -ldflags="-X main.version=v1.0.0".
+var version = "dev"
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintf(os.Stderr, "eyesafe: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		printUsage()
+		return nil
+	}
+
+	switch args[0] {
+	case "apply":
+		return cmdApply(args[1:])
+	case "init":
+		return cmdInit()
+	case "tune":
+		return cmdTune(args[1:])
+	case "install-hook":
+		return cmdInstallHook(args[1:])
+	case "export":
+		return cmdExport(args[1:])
+	case "current":
+		return cmdCurrent()
+	case "reset":
+		return term.ResetPalette()
+	case "version", "--version", "-v":
+		fmt.Printf("eyesafe %s\n", version)
+		return nil
+	case "help", "--help", "-h":
+		printUsage()
+		return nil
+	default:
+		return fmt.Errorf("unknown command %q (run 'eyesafe help' for usage)", args[0])
+	}
+}
+
+func cmdApply(args []string) error {
+	syncFoot := false
+	var phraseParts []string
+	for _, a := range args {
+		if a == "--sync-foot" {
+			syncFoot = true
+			continue
+		}
+		if strings.HasPrefix(a, "-") {
+			return fmt.Errorf("unknown flag %q for apply", a)
+		}
+		phraseParts = append(phraseParts, a)
+	}
+	if len(phraseParts) == 0 {
+		return errors.New("usage: eyesafe apply [--sync-foot] <word1-word2-word3>")
+	}
+	rawPhrase := strings.Join(phraseParts, "-")
+	st, err := codec.Decode(rawPhrase)
+	if err != nil {
+		return err
+	}
+	canonical := codec.MustEncode(st)
+	pal := color.Generate(st)
+
+	if err := term.ApplyPalette(pal); err != nil {
+		return err
+	}
+	path, err := savePhrase(canonical)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Applied %s (%s, %.2f:1, %dK) -> %s\n", canonical, pal.ThemeName, pal.ActualContrast, pal.Kelvin, path)
+	if syncFoot {
+		footPath, err := term.SyncFootConfig(pal, canonical)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Synced foot config -> %s\n", footPath)
+	}
+	return nil
+}
+
+// cmdInit is the silent fast-path (<5ms) invoked by shell startup hooks.
+func cmdInit() error {
+	phrase, err := loadSavedPhrase()
+	if err != nil {
+		if os.IsNotExist(err) {
+			// No saved config yet; exit cleanly without disturbing shell startup.
+			return nil
+		}
+		// Never break a user's shell login on corrupt config.
+		return nil
+	}
+	st, err := codec.Decode(phrase)
+	if err != nil {
+		return nil
+	}
+	_ = term.ApplyPalette(color.Generate(st))
+	return nil
+}
+
+func cmdTune(args []string) error {
+	syncFoot := false
+	for _, a := range args {
+		if a == "--sync-foot" {
+			syncFoot = true
+		} else {
+			return fmt.Errorf("unknown flag %q for tune", a)
+		}
+	}
+	return runTune(syncFoot)
+}
+
+func cmdInstallHook(args []string) error {
+	shellName := ""
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--shell" && i+1 < len(args) {
+			shellName = args[i+1]
+			i++
+		} else if strings.HasPrefix(args[i], "--shell=") {
+			shellName = strings.TrimPrefix(args[i], "--shell=")
+		} else {
+			return fmt.Errorf("unknown argument %q for install-hook", args[i])
+		}
+	}
+	target, already, err := installHook(shellName)
+	if err != nil {
+		return err
+	}
+	if already {
+		fmt.Printf("Hook already installed in %s\n", target)
+	} else {
+		fmt.Printf("Installed eyesafe init hook in %s\n", target)
+	}
+	return nil
+}
+
+func cmdExport(args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: eyesafe export <foot|alacritty|windows-terminal|wezterm> [phrase]")
+	}
+	format := args[0]
+	var phrase string
+	if len(args) > 1 {
+		phrase = strings.Join(args[1:], "-")
+	} else {
+		var err error
+		phrase, err = loadSavedPhrase()
+		if err != nil {
+			if os.IsNotExist(err) {
+				phrase = codec.MustEncode(codec.DefaultState())
+			} else {
+				return err
+			}
+		}
+	}
+	st, err := codec.Decode(phrase)
+	if err != nil {
+		return err
+	}
+	canonical := codec.MustEncode(st)
+	pal := color.Generate(st)
+	out, err := exportPalette(format, pal, canonical)
+	if err != nil {
+		return err
+	}
+	fmt.Print(out)
+	return nil
+}
+
+func cmdCurrent() error {
+	phrase, err := loadSavedPhrase()
+	if err != nil {
+		if os.IsNotExist(err) {
+			def := codec.DefaultState()
+			fmt.Printf("No saved configuration yet. Default: %s\n", codec.MustEncode(def))
+			return nil
+		}
+		return err
+	}
+	st, err := codec.Decode(phrase)
+	if err != nil {
+		return err
+	}
+	pal := color.Generate(st)
+	mode := "Dark"
+	if pal.IsLight {
+		mode = "Light"
+	}
+	fmt.Printf("%s  (%s | %s | WCAG %.2f:1 | %dK | BG %s | FG %s)\n",
+		phrase, pal.ThemeName, mode, pal.ActualContrast, pal.Kelvin, pal.Background.Hex(), pal.Foreground.Hex())
+	return nil
+}
+
+func printUsage() {
+	fmt.Print(`eyesafe - Portable cross-platform eye-safe terminal configurator
+
+Usage:
+  eyesafe tune [--sync-foot]                   Interactive live terminal palette tuner
+  eyesafe apply [--sync-foot] <w1-w2-w3>       Decode, apply, and save a 3-word phrase
+  eyesafe init                                 Silent fast-path restore for shell startup
+  eyesafe install-hook [--shell <shell>]       Add idempotent init hook (bash|zsh|fish|pwsh|cmd)
+  eyesafe export <format> [phrase]             Export static config (foot|alacritty|windows-terminal|wezterm)
+  eyesafe current                              Show active saved phrase and palette metrics
+  eyesafe reset                                Restore terminal default colors
+  eyesafe version                              Print version information
+`)
+}
