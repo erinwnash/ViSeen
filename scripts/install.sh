@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="${EYESAFE_REPO:-erinwnash/ViSeen}"
-INSTALL_DIR="${EYESAFE_INSTALL_DIR:-$HOME/.local/bin}"
-VERSION="${EYESAFE_VERSION:-latest}"
+REPO="${VISEEN_REPO:-erinwnash/ViSeen}"
+INSTALL_DIR="${VISEEN_INSTALL_DIR:-$HOME/.local/bin}"
+VERSION="${VISEEN_VERSION:-latest}"
 
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"
 arch="$(uname -m)"
@@ -19,7 +19,7 @@ case "$arch" in
   *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
 esac
 
-asset="eyesafe-${os}-${arch}"
+asset="ViSeen-${os}-${arch}"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -48,12 +48,12 @@ if curl -fsSL "${base_url}/${asset}" -o "${tmpdir}/${asset}" && \
     echo "SHA256 checksum mismatch! Expected ${expected}, got ${actual}" >&2
     exit 1
   fi
-  install -m 0755 "${tmpdir}/${asset}" "${INSTALL_DIR}/eyesafe"
-  echo "Installed eyesafe to ${INSTALL_DIR}/eyesafe (SHA256 verified)"
+  install -m 0755 "${tmpdir}/${asset}" "${INSTALL_DIR}/ViSeen"
+  echo "Installed ViSeen to ${INSTALL_DIR}/ViSeen (SHA256 verified)"
 elif command -v go >/dev/null 2>&1; then
   echo "Release binary unavailable; building via go install..."
-  GOBIN="$INSTALL_DIR" CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" "github.com/${REPO}/cmd/eyesafe@latest"
-  echo "Installed eyesafe to ${INSTALL_DIR}/eyesafe"
+  GOBIN="$INSTALL_DIR" CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" "github.com/${REPO}/cmd/ViSeen@latest"
+  echo "Installed ViSeen to ${INSTALL_DIR}/ViSeen"
 else
   echo "Failed to download release binary and 'go' is not installed." >&2
   exit 1
@@ -61,5 +61,5 @@ fi
 
 case ":$PATH:" in
   *":${INSTALL_DIR}:"*) ;;
-  *) echo "Note: Add ${INSTALL_DIR} to your PATH, then run: eyesafe install-hook" ;;
+  *) echo "Note: Add ${INSTALL_DIR} to your PATH, then run: ViSeen install-hook" ;;
 esac

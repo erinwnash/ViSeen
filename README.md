@@ -1,4 +1,4 @@
-# `eyesafe` (ViSeen)
+# `ViSeen`
 
 A single-binary, zero-Cgo, cross-platform CLI utility that dynamically configures eye-safe terminal color palettes via ANSI OSC escape sequences—encoded deterministically as a 3-word mnemonic phrase.
 
@@ -8,24 +8,48 @@ Works across **Windows** (`cmd.exe`, PowerShell, Windows Terminal, ConPTY, legac
 
 ## Quick Install
 
-### Via Go (all platforms)
-```bash
-go install github.com/erinwnash/ViSeen/cmd/eyesafe@latest
+### Windows (`cmd.exe`)
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/install.ps1 | iex"
 ```
 
-### Linux / macOS (one-line installer, SHA256-verified)
-```bash
-curl -fsSL https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/install.sh | bash
-```
-
-### Windows PowerShell (one-line installer, SHA256-verified)
+### Windows (PowerShell)
 ```powershell
 irm https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/install.ps1 | iex
 ```
 
-### Enable automatic startup restore
+### Linux / macOS
 ```bash
-eyesafe install-hook
+curl -fsSL https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/install.sh | bash
+```
+
+### Via Go (all platforms)
+```bash
+go install github.com/erinwnash/ViSeen/cmd/ViSeen@latest
+```
+
+---
+
+## Quick Uninstall / Remove
+
+### Built-in command (all platforms)
+```bash
+ViSeen uninstall
+```
+
+### Windows (`cmd.exe`) one-liner (also cleans `PATH` and legacy files)
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/uninstall.ps1 | iex"
+```
+
+### Windows (PowerShell) one-liner
+```powershell
+irm https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/uninstall.ps1 | iex
+```
+
+### Linux / macOS one-liner
+```bash
+curl -fsSL https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/uninstall.sh | bash
 ```
 
 ---
@@ -34,25 +58,29 @@ eyesafe install-hook
 
 ```bash
 # Interactive live terminal palette tuner (hjkl / arrow keys, Enter to save, Esc to revert)
-eyesafe tune
+ViSeen tune
 
 # Apply and save a 3-word mnemonic phrase (with optional foot.ini sync)
-eyesafe apply [--sync-foot] <word1-word2-word3>
+ViSeen apply [--sync-foot] <word1-word2-word3>
 
 # Silent fast-path (<5ms) restore for shell startup profiles
-eyesafe init
+ViSeen init
 
-# Safely install an idempotent startup hook (bash, zsh, fish, pwsh, cmd)
-eyesafe install-hook [--shell <bash|zsh|fish|pwsh|cmd>]
+# Safely install or remove an idempotent startup hook (bash, zsh, fish, pwsh, cmd)
+ViSeen install-hook [--shell <bash|zsh|fish|pwsh|cmd>]
+ViSeen uninstall-hook [--shell <bash|zsh|fish|pwsh|cmd>]
 
 # Export native static terminal config snippets
-eyesafe export <foot|alacritty|windows-terminal|wezterm> [phrase]
+ViSeen export <foot|alacritty|windows-terminal|wezterm> [phrase]
 
 # Inspect active saved phrase and WCAG contrast metrics
-eyesafe current
+ViSeen current
 
 # Restore terminal built-in default colors
-eyesafe reset
+ViSeen reset
+
+# Remove hooks, config, reset colors, and uninstall binary
+ViSeen uninstall
 ```
 
 ---
@@ -72,27 +100,9 @@ Every configuration packs into 25 parameter bits + 8-bit `CRC-8/SMBUS` checksum 
 | `23..24` | 2 bits | Cursor Style | Default, Steady Block, Steady Bar, Steady Underline |
 | `25..32` | 8 bits | Checksum | `CRC-8` over bits `0..24` (catches manual typos) |
 
-### Perceptual OKLCH Engine
-- Pure-Go **OKLCH → OKLab → Linear sRGB → sRGB** converter with chroma-preserving gamut mapping.
-- Linear-light Planckian warmth attenuation (blue-light filter) applied prior to WCAG 2.1 contrast solving so every luminance × warmth combination guarantees legible foreground (`≥ 5.5:1`), cursor, and 16-color ANSI accents.
-
 ### Security Model
 - **Zero escape injection:** OSC sequences are formatted exclusively from `uint8` RGB integers (`#rrggbb`), and macOS `osascript` fallback uses strictly numeric 16-bit RGB integers—no untrusted strings are ever interpolated.
 - **No runtime network calls or shell `eval`:** Pure local deterministic math.
-- **Safe file handling:** Config files (`~/.config/eyesafe/current`, `%APPDATA%\eyesafe\current`) and `foot` configs are written atomically with `0600` permissions, bounded read sizes (128 bytes max), and symlink checks to prevent symlink-following attacks.
-- **Idempotent, non-breaking hooks:** Shell hooks guard execution with `command -v eyesafe` / `Get-Command eyesafe` / `where eyesafe` so uninstalling never breaks shell startup.
+- **Safe file handling:** Config files (`~/.config/viseen/current`, `%APPDATA%\viseen\current`) and `foot` configs are written atomically with `0600` permissions, bounded read sizes (128 bytes max), and symlink checks to prevent symlink-following attacks.
+- **Idempotent, non-breaking hooks:** Shell hooks guard execution with `command -v ViSeen` / `Get-Command ViSeen` / `where ViSeen` so uninstalling never breaks shell startup.
 - **Supply-chain hygiene:** Zero Cgo; only Go standard library + official `golang.org/x/sys` and `golang.org/x/term`. Release installers verify SHA256 checksums.
-
----
-
-## Building from Source
-
-```bash
-# Linux / macOS
-make test
-make release
-
-# Windows PowerShell
-go test ./...
-.\scripts\build.ps1
-```

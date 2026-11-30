@@ -14,21 +14,21 @@ import (
 
 const maxConfigBytes = 128
 
-// configPath returns ~/.config/eyesafe/current (POSIX) or %APPDATA%\eyesafe\current (Windows).
+// configPath returns ~/.config/viseen/current (POSIX) or %APPDATA%\viseen\current (Windows).
 func configPath() (string, error) {
 	if runtime.GOOS == "windows" {
 		if appdata := os.Getenv("APPDATA"); appdata != "" {
-			return filepath.Join(appdata, "eyesafe", "current"), nil
+			return filepath.Join(appdata, "viseen", "current"), nil
 		}
 	}
 	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-		return filepath.Join(xdg, "eyesafe", "current"), nil
+		return filepath.Join(xdg, "viseen", "current"), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".config", "eyesafe", "current"), nil
+	return filepath.Join(home, ".config", "viseen", "current"), nil
 }
 
 // loadSavedPhrase reads and validates the saved 3-word phrase.

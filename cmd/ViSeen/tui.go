@@ -18,7 +18,7 @@ const numTUIControls = 6
 func runTune(syncFoot bool) error {
 	fd := int(os.Stdin.Fd())
 	if !xterm.IsTerminal(fd) {
-		return errors.New("eyesafe tune requires an interactive terminal (TTY)")
+		return errors.New("ViSeen tune requires an interactive terminal (TTY)")
 	}
 
 	// Load existing state if present so Esc can revert cleanly.
@@ -230,7 +230,7 @@ func renderTUIFrame(s codec.State, p color.Palette, phrase string, selected int)
 		wcagGrade = "AAA"
 	}
 
-	fmt.Fprintf(&b, "\x1b[1m eyesafe tune \x1b[0m  [%s]  WCAG \x1b[32m%.2f:1 (%s)\x1b[0m  Temp \x1b[33m%dK\x1b[0m\r\n",
+	fmt.Fprintf(&b, "\x1b[1m ViSeen tune \x1b[0m  [%s]  WCAG \x1b[32m%.2f:1 (%s)\x1b[0m  Temp \x1b[33m%dK\x1b[0m\r\n",
 		modeLabel, p.ActualContrast, wcagGrade, p.Kelvin)
 	b.WriteString(" ----------------------------------------------------------------------\r\n")
 

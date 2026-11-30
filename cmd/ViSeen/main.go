@@ -16,7 +16,7 @@ var version = "dev"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintf(os.Stderr, "eyesafe: %v\n", err)
+		fmt.Fprintf(os.Stderr, "ViSeen: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -36,6 +36,10 @@ func run(args []string) error {
 		return cmdTune(args[1:])
 	case "install-hook":
 		return cmdInstallHook(args[1:])
+	case "uninstall-hook":
+		return cmdUninstallHook(args[1:])
+	case "uninstall":
+		return cmdUninstall()
 	case "export":
 		return cmdExport(args[1:])
 	case "current":
@@ -43,13 +47,13 @@ func run(args []string) error {
 	case "reset":
 		return term.ResetPalette()
 	case "version", "--version", "-v":
-		fmt.Printf("eyesafe %s\n", version)
+		fmt.Printf("ViSeen %s\n", version)
 		return nil
 	case "help", "--help", "-h":
 		printUsage()
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (run 'eyesafe help' for usage)", args[0])
+		return fmt.Errorf("unknown command %q (run 'ViSeen help' for usage)", args[0])
 	}
 }
 
@@ -67,7 +71,7 @@ func cmdApply(args []string) error {
 		phraseParts = append(phraseParts, a)
 	}
 	if len(phraseParts) == 0 {
-		return errors.New("usage: eyesafe apply [--sync-foot] <word1-word2-word3>")
+		return errors.New("usage: ViSeen apply [--sync-foot] <word1-word2-word3>")
 	}
 	rawPhrase := strings.Join(phraseParts, "-")
 	st, err := codec.Decode(rawPhrase)
@@ -145,14 +149,38 @@ func cmdInstallHook(args []string) error {
 	if already {
 		fmt.Printf("Hook already installed in %s\n", target)
 	} else {
-		fmt.Printf("Installed eyesafe init hook in %s\n", target)
+		fmt.Printf("Installed ViSeen init hook in %s\n", target)
+	}
+	return nil
+}
+
+func cmdUninstallHook(args []string) error {
+	shellName := ""
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--shell" && i+1 < len(args) {
+			shellName = args[i+1]
+			i++
+		} else if strings.HasPrefix(args[i], "--shell=") {
+			shellName = strings.TrimPrefix(args[i], "--shell=")
+		} else {
+			return fmt.Errorf("unknown argument %q for uninstall-hook", args[i])
+		}
+	}
+	target, removed, err := uninstallHook(shellName)
+	if err != nil {
+		return err
+	}
+	if removed {
+		fmt.Printf("Removed ViSeen init hook from %s\n", target)
+	} else {
+		fmt.Printf("No ViSeen hook found in %s\n", target)
 	}
 	return nil
 }
 
 func cmdExport(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: eyesafe export <foot|alacritty|windows-terminal|wezterm> [phrase]")
+		return errors.New("usage: ViSeen export <foot|alacritty|windows-terminal|wezterm> [phrase]")
 	}
 	format := args[0]
 	var phrase string
@@ -208,16 +236,18 @@ func cmdCurrent() error {
 }
 
 func printUsage() {
-	fmt.Print(`eyesafe - Portable cross-platform eye-safe terminal configurator
+	fmt.Print(`ViSeen - Portable cross-platform eye-safe terminal configurator
 
 Usage:
-  eyesafe tune [--sync-foot]                   Interactive live terminal palette tuner
-  eyesafe apply [--sync-foot] <w1-w2-w3>       Decode, apply, and save a 3-word phrase
-  eyesafe init                                 Silent fast-path restore for shell startup
-  eyesafe install-hook [--shell <shell>]       Add idempotent init hook (bash|zsh|fish|pwsh|cmd)
-  eyesafe export <format> [phrase]             Export static config (foot|alacritty|windows-terminal|wezterm)
-  eyesafe current                              Show active saved phrase and palette metrics
-  eyesafe reset                                Restore terminal default colors
-  eyesafe version                              Print version information
+  ViSeen tune [--sync-foot]                    Interactive live terminal palette tuner
+  ViSeen apply [--sync-foot] <w1-w2-w3>        Decode, apply, and save a 3-word phrase
+  ViSeen init                                  Silent fast-path restore for shell startup
+  ViSeen install-hook [--shell <shell>]        Add idempotent init hook (bash|zsh|fish|pwsh|cmd)
+  ViSeen uninstall-hook [--shell <shell>]      Remove startup init hook from shell profile
+  ViSeen uninstall                             Reset colors, remove hooks, config, and binary
+  ViSeen export <format> [phrase]              Export static config (foot|alacritty|windows-terminal|wezterm)
+  ViSeen current                               Show active saved phrase and palette metrics
+  ViSeen reset                                 Restore terminal default colors
+  ViSeen version                               Print version information
 `)
 }

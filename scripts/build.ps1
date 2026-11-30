@@ -17,11 +17,11 @@ $dist = Join-Path $PSScriptRoot "..\dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
 $targets = @(
-    @{ GOOS = "linux";   GOARCH = "amd64"; Out = "eyesafe-linux-amd64" },
-    @{ GOOS = "linux";   GOARCH = "arm64"; Out = "eyesafe-linux-arm64" },
-    @{ GOOS = "darwin";  GOARCH = "amd64"; Out = "eyesafe-darwin-amd64" },
-    @{ GOOS = "darwin";  GOARCH = "arm64"; Out = "eyesafe-darwin-arm64" },
-    @{ GOOS = "windows"; GOARCH = "amd64"; Out = "eyesafe-windows-amd64.exe" }
+    @{ GOOS = "linux";   GOARCH = "amd64"; Out = "ViSeen-linux-amd64" },
+    @{ GOOS = "linux";   GOARCH = "arm64"; Out = "ViSeen-linux-arm64" },
+    @{ GOOS = "darwin";  GOARCH = "amd64"; Out = "ViSeen-darwin-amd64" },
+    @{ GOOS = "darwin";  GOARCH = "arm64"; Out = "ViSeen-darwin-arm64" },
+    @{ GOOS = "windows"; GOARCH = "amd64"; Out = "ViSeen-windows-amd64.exe" }
 )
 
 $ldflags = "-s -w -X main.version=$Version"
@@ -33,7 +33,7 @@ foreach ($t in $targets) {
     $env:GOARCH = $t.GOARCH
     $outPath = Join-Path $dist $t.Out
     Write-Host "Building $($t.Out)..."
-    go build -trimpath -ldflags="$ldflags" -o $outPath ./cmd/eyesafe
+    go build -trimpath -ldflags="$ldflags" -o $outPath ./cmd/ViSeen
     if ($LASTEXITCODE -ne 0) { throw "Build failed for $($t.Out)" }
 
     $hash = (Get-FileHash -Algorithm SHA256 -Path $outPath).Hash.ToLower()

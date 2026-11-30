@@ -44,10 +44,13 @@ func TestExporters(t *testing.T) {
 	}
 }
 
-func TestAppendHookFileIdempotent(t *testing.T) {
+func TestAppendAndRemoveHookFile(t *testing.T) {
 	dir := t.TempDir()
 	profile := filepath.Join(dir, ".bashrc")
-	snippet := "# eyesafe-init\ncommand -v eyesafe >/dev/null 2>&1 && eyesafe init\n"
+	if err := os.WriteFile(profile, []byte("export PATH=$PATH:/usr/local/bin\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	snippet := "# viseen-init\ncommand -v ViSeen >/dev/null 2>&1 && ViSeen init\n"
 
 	_, already, err := appendHookFile(profile, snippet)
 	if err != nil || already {
@@ -65,6 +68,22 @@ func TestAppendHookFileIdempotent(t *testing.T) {
 	}
 	if strings.Count(string(content), hookMarker) != 1 {
 		t.Fatalf("expected hookMarker once, got:\n%s", string(content))
+	}
+
+	// Now remove hook and ensure original profile content is preserved.
+	_, removed, err := removeHookFile(profile)
+	if err != nil || !removed {
+		t.Fatalf("removeHookFile: removed=%v err=%v", removed, err)
+	}
+	after, err := os.ReadFile(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(after), hookMarker) || strings.Contains(string(after), "ViSeen init") {
+		t.Fatalf("hook was not removed:\n%s", string(after))
+	}
+	if !strings.Contains(string(after), "export PATH=$PATH:/usr/local/bin") {
+		t.Fatalf("original profile line was lost:\n%s", string(after))
 	}
 }
 
@@ -97,7 +116,7 @@ func TestTUIRenderAndAdjustState(t *testing.T) {
 		t.Fatalf("expected BgLuminance clamped to %d, got %d", codec.MaxBgLuminance, st.BgLuminance)
 	}
 	frame := renderTUIFrame(st, color.Generate(st), codec.MustEncode(st), 0)
-	if !strings.Contains(string(frame), "eyesafe tune") {
+	if !strings.Contains(string(frame), "ViSeen tune") {
 		t.Fatal("rendered TUI frame missing header")
 	}
 }
