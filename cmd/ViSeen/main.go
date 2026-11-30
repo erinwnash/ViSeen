@@ -27,44 +27,69 @@ func run(args []string) error {
 		return nil
 	}
 
-	switch args[0] {
-	case "presets", "list":
+	cmd := strings.ToLower(strings.TrimPrefix(args[0], "--"))
+	rest := args[1:]
+
+	switch cmd {
+	case "presets", "list", "list-presets":
 		return cmdPresets()
 	case "apply":
-		return cmdApply(args[1:])
+		return cmdApply(rest)
 	case "init":
-		return cmdInit(args[1:])
+		return cmdInit(rest)
 	case "tune":
-		return cmdTune(args[1:])
+		return cmdTune(rest)
 	case "run":
-		return cmdRun(args[1:])
+		return cmdRun(rest)
 	case "guard":
-		return cmdGuard(args[1:])
-	case "yolo":
+		return cmdGuard(rest)
+	case "guard-status":
+		return cmdGuard([]string{"status"})
+	case "guard-on":
+		return cmdGuard([]string{"on"})
+	case "guard-off", "yolo":
 		return cmdGuard([]string{"off"})
+	case "guard-remap256-on":
+		return cmdGuard([]string{"set", "remap256", "on"})
+	case "guard-remap256-off":
+		return cmdGuard([]string{"set", "remap256", "off"})
+	case "guard-truecolor-on":
+		return cmdGuard([]string{"set", "truecolor", "on"})
+	case "guard-truecolor-off":
+		return cmdGuard([]string{"set", "truecolor", "off"})
+	case "guard-prompt-on":
+		return cmdGuard([]string{"set", "prompt", "on"})
+	case "guard-prompt-off":
+		return cmdGuard([]string{"set", "prompt", "off"})
 	case "install-hook":
-		return cmdInstallHook(args[1:])
+		return cmdInstallHook(rest)
+	case "install-hook-bash", "install-hook-zsh", "install-hook-fish", "install-hook-pwsh", "install-hook-cmd":
+		return cmdInstallHook([]string{"--shell", strings.TrimPrefix(cmd, "install-hook-")})
 	case "uninstall-hook":
-		return cmdUninstallHook(args[1:])
-	case "uninstall":
+		return cmdUninstallHook(rest)
+	case "uninstall-hook-bash", "uninstall-hook-zsh", "uninstall-hook-fish", "uninstall-hook-pwsh", "uninstall-hook-cmd":
+		return cmdUninstallHook([]string{"--shell", strings.TrimPrefix(cmd, "uninstall-hook-")})
+	case "uninstall", "remove":
 		return cmdUninstall()
 	case "export":
-		return cmdExport(args[1:])
-	case "current":
+		return cmdExport(rest)
+	case "export-foot", "export-alacritty", "export-windows-terminal", "export-wezterm":
+		return cmdExport(append([]string{strings.TrimPrefix(cmd, "export-")}, rest...))
+	case "current", "status":
 		return cmdCurrent()
 	case "reset":
 		return term.ResetPalette()
-	case "version", "--version", "-v":
+	case "version", "-v":
 		fmt.Printf("ViSeen %s\n", version)
 		return nil
-	case "help", "--help", "-h":
+	case "help", "-h":
 		printUsage()
 		return nil
 	default:
-		if _, ok := lookupPreset(args[0]); ok {
-			return cmdApply(args)
+		if _, ok := lookupPreset(cmd); ok {
+			return cmdApply(append([]string{cmd}, rest...))
 		}
-		return fmt.Errorf("unknown command %q (run 'ViSeen help' or 'ViSeen presets')", args[0])
+		return fmt.Errorf("unknown command %q (run 'ViSeen --help' to see available commands)", args[0])
 	}
 }
 
@@ -279,30 +304,45 @@ func cmdCurrent() error {
 }
 
 func printUsage() {
-	fmt.Print(`ViSeen - Portable cross-platform eye-safe terminal configurator
+	fmt.Print(`ViSeen - Eye-safe terminal color configurator
 
-Quick Safe Templates (instant apply & save):
-  ViSeen dark                                  Low-glare warm charcoal (default)
-  ViSeen light                                 Soft daylight paper stone
-  ViSeen sepia                                 Warm sepia book paper (4000K)
-  ViSeen amber                                 Night amber blue-light filter (2700K)
-  ViSeen forest                                Calm green-tinted dark mode
-  ViSeen nord                                  Cool balanced slate dark mode
-  ViSeen mono                                  Monochrome amber CRT
-  ViSeen presets                               List all templates with colors & phrases
+SAFE TEMPLATES (pick one to apply immediately):
+  ViSeen --dark                 Low-glare warm charcoal (default, 5200K)
+  ViSeen --light                Soft daylight paper stone (5500K)
+  ViSeen --sepia                Warm sepia book paper (4000K)
+  ViSeen --amber                Night amber blue-light filter (2700K)
+  ViSeen --forest               Calm green-tinted dark mode (5000K)
+  ViSeen --nord                 Cool balanced slate dark mode (6000K)
+  ViSeen --mono                 Monochrome amber retro display (3500K)
+  ViSeen --presets              Show all templates with colors and shareable codes
 
-Commands:
-  ViSeen tune [--sync-foot]                    Interactive live tuner (arrows/hjkl, 1-7 presets)
-  ViSeen apply [--sync-foot] [--yolo] <name>   Apply a template name or 3-word phrase
-  ViSeen current                               Show active palette, colors, and WCAG contrast
-  ViSeen reset                                 Restore terminal default colors
-  ViSeen install-hook [--shell <shell>]        Auto-apply on shell startup (bash|zsh|fish|pwsh|cmd)
-  ViSeen uninstall-hook [--shell <shell>]      Remove shell startup hook
-  ViSeen guard [status|on|off|set <opt> <val>] Configure universal guards (remap256|truecolor|prompt)
-  ViSeen yolo                                  Turn off universal guards (raw app colors)
-  ViSeen run [--yolo] <cmd> [args...]          Run a TUI/CLI through real-time color guard
-  ViSeen export <format> [phrase]              Export config (foot|alacritty|windows-terminal|wezterm)
-  ViSeen uninstall                             Reset colors, remove hooks, config, and binary
-  ViSeen version                               Print version information
+CUSTOMIZE & STATUS:
+  ViSeen --tune                 Open interactive live tuner (arrows/hjkl, 1-7 presets)
+  ViSeen --apply word1-word2-word3   Apply a shared 3-word palette code
+  ViSeen --current              Show your active palette and contrast ratio
+  ViSeen --reset                Restore your terminal's original default colors
+
+AUTO-APPLY ON SHELL STARTUP:
+  ViSeen --install-hook         Automatically apply your palette in new terminals
+  ViSeen --uninstall-hook       Stop auto-applying in new terminals
+
+UNIVERSAL COLOR GUARD (blocks apps from hijacking your colors; ON by default):
+  ViSeen --guard-status         Show which protections are currently ON or OFF
+  ViSeen --guard-on             Turn all protections ON
+  ViSeen --guard-off            Turn all protections OFF (same as: ViSeen --yolo)
+  ViSeen --guard-remap256-off   Disable 256-color remapping (use -on to re-enable)
+  ViSeen --guard-truecolor-off  Allow raw 24-bit TrueColor apps (use -on to re-enable)
+  ViSeen --guard-prompt-off     Stop re-applying on each prompt (use -on to re-enable)
+  ViSeen --run COMMAND          Run a stubborn TrueColor app through live color filtering
+
+EXPORT & UNINSTALL:
+  ViSeen --export-windows-terminal   Print a Windows Terminal JSON color scheme
+  ViSeen --export-alacritty          Print an Alacritty TOML color config
+  ViSeen --export-foot               Print a foot INI color config
+  ViSeen --export-wezterm            Print a WezTerm Lua color config
+  ViSeen --uninstall                 Reset colors and remove hooks, config, and ViSeen
+  ViSeen --version                   Show ViSeen version
+
+Tip: Commands also work without leading "--" (for example: ViSeen dark, ViSeen tune).
 `)
 }

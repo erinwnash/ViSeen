@@ -8,21 +8,21 @@ Works across **Windows** (`cmd.exe`, PowerShell, Windows Terminal, ConPTY, legac
 
 ---
 
-## Safe Templates (Instant One-Word Commands)
+## Safe Templates (Instant Commands)
 
 Pick any built-in eye-safe template right away—no 3-word phrase needed:
 
 | Command | Template | Description |
 | :--- | :--- | :--- |
-| `ViSeen dark` | **Paper Stone Dark** | Low-glare warm charcoal (10:1 WCAG AAA, 5200K) |
-| `ViSeen light` | **Paper Stone Light** | Soft daylight stone, zero harsh white (5500K) |
-| `ViSeen sepia` | **Warm Sepia** | Book-paper light mode with blue-light filter (4000K) |
-| `ViSeen amber` | **Night Amber** | 2700K dark charcoal for late-night sessions |
-| `ViSeen forest` | **Forest Dark** | Calm green-tinted low-glare dark mode |
-| `ViSeen nord` | **Nordic Slate** | Cool balanced dark charcoal |
-| `ViSeen mono` | **Monochrome Amber** | Zero chromatic aberration retro amber |
+| `ViSeen --dark` | **Paper Stone Dark** | Low-glare warm charcoal (10:1 WCAG AAA, 5200K) |
+| `ViSeen --light` | **Paper Stone Light** | Soft daylight stone, zero harsh white (5500K) |
+| `ViSeen --sepia` | **Warm Sepia** | Book-paper light mode with blue-light filter (4000K) |
+| `ViSeen --amber` | **Night Amber** | 2700K dark charcoal for late-night sessions |
+| `ViSeen --forest` | **Forest Dark** | Calm green-tinted low-glare dark mode |
+| `ViSeen --nord` | **Nordic Slate** | Cool balanced dark charcoal |
+| `ViSeen --mono` | **Monochrome Amber** | Zero chromatic aberration retro amber |
 
-Run `ViSeen presets` to list all templates with their hex colors, WCAG contrast, and shareable 3-word phrase.
+Run `ViSeen --presets` to list all templates with their hex colors, WCAG contrast, and shareable 3-word phrase.
 
 ---
 
@@ -77,39 +77,41 @@ curl -fsSL https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/unins
 ## Usage
 
 ```bash
-# Interactive live terminal palette tuner (hjkl / arrow keys, Enter to save, Esc to revert)
-ViSeen tune
+# Interactive live terminal palette tuner (arrows/hjkl, 1-7 for presets, Enter to save)
+ViSeen --tune
 
-# Apply and save a 3-word mnemonic phrase (with optional foot.ini sync)
-ViSeen apply [--sync-foot] <word1-word2-word3>
+# Apply a shared 3-word palette phrase
+ViSeen --apply word1-word2-word3
 
-# Silent fast-path (<5ms) restore for shell startup profiles
-ViSeen init [--yolo]
-
-# Run any stubborn 24-bit TrueColor TUI/CLI through real-time color & OSC enforcement
-ViSeen run [--yolo] <command> [args...]
-
-# Toggle universal color-hijack guards (all ON by default)
-ViSeen guard status
-ViSeen guard on
-ViSeen guard off          # or: ViSeen yolo
-ViSeen guard set <remap256|truecolor|prompt> <on|off>
-
-# Safely install or remove an idempotent startup hook (bash, zsh, fish, pwsh, cmd)
-ViSeen install-hook [--shell <bash|zsh|fish|pwsh|cmd>]
-ViSeen uninstall-hook [--shell <bash|zsh|fish|pwsh|cmd>]
-
-# Export native static terminal config snippets
-ViSeen export <foot|alacritty|windows-terminal|wezterm> [phrase]
-
-# Inspect active saved phrase and WCAG contrast metrics
-ViSeen current
+# Show active palette and WCAG contrast
+ViSeen --current
 
 # Restore terminal built-in default colors
-ViSeen reset
+ViSeen --reset
 
-# Remove hooks, config, reset colors, and uninstall binary
-ViSeen uninstall
+# Auto-apply on shell startup (or remove the startup hook)
+ViSeen --install-hook
+ViSeen --uninstall-hook
+
+# Universal color-hijack guards (all ON by default)
+ViSeen --guard-status
+ViSeen --guard-on
+ViSeen --guard-off          # or: ViSeen --yolo
+ViSeen --guard-remap256-off
+ViSeen --guard-truecolor-off
+ViSeen --guard-prompt-off
+
+# Run a stubborn 24-bit TrueColor TUI/CLI through live color filtering
+ViSeen --run COMMAND
+
+# Export native static terminal config snippets
+ViSeen --export-windows-terminal
+ViSeen --export-alacritty
+ViSeen --export-foot
+ViSeen --export-wezterm
+
+# Reset colors and completely uninstall ViSeen
+ViSeen --uninstall
 ```
 
 ---
