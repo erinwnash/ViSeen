@@ -23,5 +23,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: |
+            dist/*
+            LICENSE
+            THIRD_PARTY_NOTICES.md
           generate_release_notes: true

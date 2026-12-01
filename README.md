@@ -147,4 +147,4 @@ Every configuration packs into 31 parameter bits + 8-bit `CRC-8/SMBUS` checksum 
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE).
+Licensed under the [Apache License, Version 2.0](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party component licenses.
