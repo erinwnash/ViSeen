@@ -13,12 +13,12 @@ import (
 	xterm "golang.org/x/term"
 )
 
-const numTUIControls = 6
+const numTUIControls = 8
 
 func runTune(syncFoot bool) error {
 	fd := int(os.Stdin.Fd())
 	if !xterm.IsTerminal(fd) {
-		return errors.New("ViSeen tune requires an interactive terminal (TTY)")
+		return errors.New("ViSeen --tune requires an interactive terminal (TTY)")
 	}
 
 	// Load existing state if present so Esc can revert cleanly.
@@ -48,14 +48,21 @@ func runTune(syncFoot bool) error {
 	_, _ = os.Stdout.WriteString("\x1b[?1049h\x1b[?25l")
 
 	selected := 0
+	unadjusted := false
 	buf := make([]byte, 16)
-
+	quote := randomVisionQuote()
 	applyOpts := loadGuardSettings().ApplyOptions()
+
 	render := func() {
+		if unadjusted {
+			_ = term.ResetPalette()
+			_, _ = os.Stdout.Write(renderTUIFrame(cur, color.Generate(cur), "(unadjusted terminal default)", selected, quote, true))
+			return
+		}
 		pal := color.Generate(cur)
 		_ = term.ApplyPaletteWithOptions(pal, applyOpts)
 		phrase := codec.MustEncode(cur)
-		_, _ = os.Stdout.Write(renderTUIFrame(cur, pal, phrase, selected))
+		_, _ = os.Stdout.Write(renderTUIFrame(cur, pal, phrase, selected, quote, false))
 	}
 
 	render()
@@ -72,23 +79,40 @@ func runTune(syncFoot bool) error {
 		case keyDown:
 			selected = (selected + 1) % numTUIControls
 		case keyLeft:
+			unadjusted = false
 			adjustState(&cur, selected, -1)
 		case keyRight:
+			unadjusted = false
 			adjustState(&cur, selected, +1)
 		case keyTogglePolarity:
-			if cur.BgLuminance <= 31 {
-				cur.BgLuminance = 54
+			unadjusted = false
+			if cur.BgLuminance <= 15 {
+				cur.BgLuminance = 18
 			} else {
-				cur.BgLuminance = 8
+				cur.BgLuminance = 5
 			}
 		case keyReset:
+			unadjusted = false
 			cur = codec.DefaultState()
+		case keyPreset0:
+			unadjusted = true
 		case keyPreset1, keyPreset2, keyPreset3, keyPreset4, keyPreset5, keyPreset6, keyPreset7:
 			idx := int(key - keyPreset1)
 			if idx >= 0 && idx < len(Presets) {
+				unadjusted = false
 				cur = Presets[idx].State
 			}
 		case keyEnter:
+			_, _ = os.Stdout.WriteString("\x1b[?25h\x1b[?1049l")
+			_ = xterm.Restore(fd, oldState)
+			if unadjusted {
+				_ = term.ResetPalette()
+				if p, err := configPath(); err == nil {
+					_ = os.Remove(p)
+				}
+				fmt.Println("Restored unadjusted terminal default colors.")
+				return nil
+			}
 			phrase := codec.MustEncode(cur)
 			path, err := savePhrase(phrase)
 			if err != nil {
@@ -102,9 +126,6 @@ func runTune(syncFoot bool) error {
 					return err
 				}
 			}
-			// Exit raw/alt-screen before printing final confirmation.
-			_, _ = os.Stdout.WriteString("\x1b[?25h\x1b[?1049l")
-			_ = xterm.Restore(fd, oldState)
 			fmt.Printf("Saved %s -> %s\n", phrase, path)
 			if footPath != "" {
 				fmt.Printf("Synced foot config -> %s\n", footPath)
@@ -112,7 +133,7 @@ func runTune(syncFoot bool) error {
 			return nil
 		case keyQuit:
 			if hadOrig {
-				_ = term.ApplyPalette(color.Generate(origState))
+				_ = term.ApplyPaletteWithOptions(color.Generate(origState), applyOpts)
 			} else {
 				_ = term.ResetPalette()
 			}
@@ -137,6 +158,7 @@ const (
 	keyQuit
 	keyTogglePolarity
 	keyReset
+	keyPreset0
 	keyPreset1
 	keyPreset2
 	keyPreset3
@@ -181,6 +203,8 @@ func parseKey(b []byte) tuiKey {
 		return keyTogglePolarity
 	case 'r', 'R':
 		return keyReset
+	case '0':
+		return keyPreset0
 	case '1':
 		return keyPreset1
 	case '2':
@@ -220,10 +244,18 @@ func adjustState(s *codec.State, row, delta int) {
 	case 3:
 		s.ChromaCap = clampAdd(s.ChromaCap, codec.MaxChromaCap, delta)
 	case 4:
-		// Wrap around themes smoothly
-		n := (int(s.Palette) + delta + 32) % 32
+		n := (int(s.Palette) + delta + 16) % 16
 		s.Palette = uint8(n)
+		// Switching base theme resets custom BG/FG hue rotations cleanly.
+		s.BgHueOffset = 0
+		s.FgHueOffset = 0
 	case 5:
+		n := (int(s.BgHueOffset) + delta + 32) % 32
+		s.BgHueOffset = uint8(n)
+	case 6:
+		n := (int(s.FgHueOffset) + delta + 32) % 32
+		s.FgHueOffset = uint8(n)
+	case 7:
 		n := (int(s.CursorStyle) + delta + 4) % 4
 		s.CursorStyle = codec.CursorStyle(n)
 	}
@@ -243,35 +275,52 @@ func renderBar(val, maxVal, width int) string {
 	return "[" + strings.Repeat("#", filled) + strings.Repeat("-", width-filled) + "]"
 }
 
-func renderTUIFrame(s codec.State, p color.Palette, phrase string, selected int) []byte {
+func renderTUIFrame(s codec.State, p color.Palette, phrase string, selected int, quote VisionQuote, unadjusted bool) []byte {
 	var b bytes.Buffer
-	// Home cursor + clear screen
 	b.WriteString("\x1b[H\x1b[2J")
 
-	modeLabel := "DARK"
-	if p.IsLight {
-		modeLabel = "LIGHT"
+	if unadjusted {
+		b.WriteString("\x1b[1m ViSeen tune \x1b[0m  [UNADJUSTED TERMINAL DEFAULT]\r\n")
+	} else {
+		modeLabel := "DARK"
+		if p.IsLight {
+			modeLabel = "LIGHT"
+		}
+		wcagGrade := "AA"
+		if p.ActualContrast >= 7.0 {
+			wcagGrade = "AAA"
+		}
+		fmt.Fprintf(&b, "\x1b[1m ViSeen tune \x1b[0m  [%s]  WCAG \x1b[32m%.2f:1 (%s)\x1b[0m  Temp \x1b[33m%dK\x1b[0m\r\n",
+			modeLabel, p.ActualContrast, wcagGrade, p.Kelvin)
 	}
-	wcagGrade := "AA"
-	if p.ActualContrast >= 7.0 {
-		wcagGrade = "AAA"
-	}
-
-	fmt.Fprintf(&b, "\x1b[1m ViSeen tune \x1b[0m  [%s]  WCAG \x1b[32m%.2f:1 (%s)\x1b[0m  Temp \x1b[33m%dK\x1b[0m\r\n",
-		modeLabel, p.ActualContrast, wcagGrade, p.Kelvin)
 	b.WriteString(" ----------------------------------------------------------------------\r\n")
+
+	modeWord := "DARK"
+	if p.IsLight {
+		modeWord = "LIGHT"
+	}
+	bgHueInfo := fmt.Sprintf("%3.0f deg (theme)", p.BgHueDegrees)
+	if s.BgHueOffset != 0 {
+		bgHueInfo = fmt.Sprintf("%3.0f deg (+%.0f deg)", p.BgHueDegrees, float64(s.BgHueOffset)*11.25)
+	}
+	fgHueInfo := fmt.Sprintf("%3.0f deg (theme)", p.FgHueDegrees)
+	if s.FgHueOffset != 0 {
+		fgHueInfo = fmt.Sprintf("%3.0f deg (+%.0f deg)", p.FgHueDegrees, float64(s.FgHueOffset)*11.25)
+	}
 
 	rows := [numTUIControls]struct {
 		label string
 		bar   string
 		info  string
 	}{
-		{"Luminance", renderBar(int(s.BgLuminance), codec.MaxBgLuminance, 24), fmt.Sprintf("%2d/63 (%s)", s.BgLuminance, modeLabel)},
-		{"Contrast ", renderBar(int(s.Contrast), codec.MaxContrast, 24), fmt.Sprintf("target %.1f:1 (actual %.2f:1)", p.TargetContrast, p.ActualContrast)},
-		{"Warmth   ", renderBar(int(s.Warmth), codec.MaxWarmth, 24), fmt.Sprintf("%dK (blue filter %d/15)", p.Kelvin, s.Warmth)},
-		{"Chroma   ", renderBar(int(s.ChromaCap), codec.MaxChromaCap, 24), fmt.Sprintf("C <= %.3f (%d/15)", color.ChromaCapValue(s.ChromaCap), s.ChromaCap)},
-		{"Theme    ", renderBar(int(s.Palette), codec.MaxPalette, 24), fmt.Sprintf("%s (%d/31)", p.ThemeName, s.Palette)},
-		{"Cursor   ", renderBar(int(s.CursorStyle), codec.MaxCursorStyle, 24), s.CursorStyle.String()},
+		{"Luminance", renderBar(int(s.BgLuminance), codec.MaxBgLuminance, 22), fmt.Sprintf("%2d/31 (%s)", s.BgLuminance, modeWord)},
+		{"Contrast ", renderBar(int(s.Contrast), codec.MaxContrast, 22), fmt.Sprintf("target %.1f:1 (actual %.2f:1)", p.TargetContrast, p.ActualContrast)},
+		{"Warmth   ", renderBar(int(s.Warmth), codec.MaxWarmth, 22), fmt.Sprintf("%dK (blue filter %d/15)", p.Kelvin, s.Warmth)},
+		{"Chroma   ", renderBar(int(s.ChromaCap), codec.MaxChromaCap, 22), fmt.Sprintf("C <= %.3f (%d/7)", color.ChromaCapValue(s.ChromaCap), s.ChromaCap)},
+		{"Theme    ", renderBar(int(s.Palette), codec.MaxPalette, 22), fmt.Sprintf("%s (%d/15)", p.ThemeName, s.Palette)},
+		{"BG Hue   ", renderBar(int(s.BgHueOffset), codec.MaxBgHueOffset, 22), bgHueInfo},
+		{"FG Hue   ", renderBar(int(s.FgHueOffset), codec.MaxFgHueOffset, 22), fgHueInfo},
+		{"Cursor   ", renderBar(int(s.CursorStyle), codec.MaxCursorStyle, 22), s.CursorStyle.String() + " (matches text)"},
 	}
 
 	for i, r := range rows {
@@ -282,8 +331,8 @@ func renderTUIFrame(s codec.State, p color.Palette, phrase string, selected int)
 		}
 	}
 
-	b.WriteString("\r\n \x1b[1mPalette Swatches\x1b[0m  ")
-	fmt.Fprintf(&b, "BG:%s  FG:%s  Cursor:%s\r\n", p.Background.Hex(), p.Foreground.Hex(), p.Cursor.Hex())
+	b.WriteString("\r\n \x1b[1mSwatches\x1b[0m  ")
+	fmt.Fprintf(&b, "BG:%s  FG/Cursor:%s\r\n", p.Background.Hex(), p.Foreground.Hex())
 
 	b.WriteString("   Normal: ")
 	for i := 0; i < 8; i++ {
@@ -296,15 +345,14 @@ func renderTUIFrame(s codec.State, p color.Palette, phrase string, selected int)
 	b.WriteString("\r\n")
 
 	b.WriteString("\r\n \x1b[1mPreview\x1b[0m\r\n")
-	b.WriteString("   \x1b[90m// Eye-safe readability check: comments, strings, keywords, errors\x1b[0m\r\n")
-	b.WriteString("   \x1b[35mfunc\x1b[0m \x1b[34mapply\x1b[0m(phrase \x1b[36mstring\x1b[0m) \x1b[33merror\x1b[0m {\r\n")
-	b.WriteString("       \x1b[35mif\x1b[0m ok := \x1b[32mverifyCRC8\x1b[0m(phrase); !ok { \x1b[35mreturn\x1b[0m \x1b[31mErrChecksum\x1b[0m }\r\n")
-	b.WriteString("       \x1b[35mreturn\x1b[0m \x1b[32m\"The quick brown fox jumps over the lazy dog.\"\x1b[0m\r\n")
-	b.WriteString("   }\r\n")
+	for _, line := range wrapText("\""+quote.Text+"\"", 66) {
+		fmt.Fprintf(&b, "   %s\r\n", line)
+	}
+	fmt.Fprintf(&b, "   \x1b[90m-- %s\x1b[0m\r\n", quote.Author)
 
 	b.WriteString("\r\n ----------------------------------------------------------------------\r\n")
 	fmt.Fprintf(&b, " Phrase: \x1b[1;33m%s\x1b[0m\r\n", phrase)
-	b.WriteString(" Keys:   \x1b[90mArrows/hjkl: adjust | 1-7: presets | Tab: light/dark | Enter: save | Esc/q: revert\x1b[0m\r\n")
+	b.WriteString(" Keys:   \x1b[90mArrows/hjkl: adjust | 1-7: presets | 0: unadjusted | Enter: save | Esc: revert\x1b[0m\r\n")
 
 	return b.Bytes()
 }

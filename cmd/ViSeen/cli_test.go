@@ -115,9 +115,38 @@ func TestTUIRenderAndAdjustState(t *testing.T) {
 	if st.BgLuminance != codec.MaxBgLuminance {
 		t.Fatalf("expected BgLuminance clamped to %d, got %d", codec.MaxBgLuminance, st.BgLuminance)
 	}
-	frame := renderTUIFrame(st, color.Generate(st), codec.MustEncode(st), 0)
+	q := VisionQuotes[0]
+	frame := renderTUIFrame(st, color.Generate(st), codec.MustEncode(st), 0, q, false)
 	if !strings.Contains(string(frame), "ViSeen tune") {
 		t.Fatal("rendered TUI frame missing header")
+	}
+	if !strings.Contains(string(frame), q.Author) {
+		t.Fatal("rendered TUI frame missing vision quote attribution")
+	}
+	unadj := renderTUIFrame(st, color.Generate(st), "(unadjusted)", 0, q, true)
+	if !strings.Contains(string(unadj), "UNADJUSTED") {
+		t.Fatal("unadjusted TUI frame missing indicator")
+	}
+	if parseKey([]byte{'0'}) != keyPreset0 {
+		t.Fatal("key '0' should map to keyPreset0")
+	}
+}
+
+func TestVisionQuotesDictionary(t *testing.T) {
+	if len(VisionQuotes) < 20 {
+		t.Fatalf("expected at least 20 vision quotes, got %d", len(VisionQuotes))
+	}
+	for i, q := range VisionQuotes {
+		if strings.TrimSpace(q.Text) == "" || strings.TrimSpace(q.Author) == "" {
+			t.Fatalf("quote %d has empty text or author", i)
+		}
+		lines := wrapText(q.Text, 66)
+		if len(lines) == 0 {
+			t.Fatalf("quote %d wrapped to 0 lines", i)
+		}
+	}
+	if randomVisionQuote().Text == "" {
+		t.Fatal("randomVisionQuote returned empty quote")
 	}
 }
 

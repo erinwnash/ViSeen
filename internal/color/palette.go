@@ -17,11 +17,13 @@ type Palette struct {
 	TargetContrast float64
 	ActualContrast float64
 	ThemeName      string
+	BgHueDegrees   float64
+	FgHueDegrees   float64
 	Kelvin         int
 	IsLight        bool
 }
 
-// TargetContrastForLevel maps contrast [0..15] to WCAG contrast ratios 5.5:1 .. 14.0:1.
+// TargetContrastForLevel maps contrast [0..7] to WCAG contrast ratios 5.5:1 .. 14.0:1.
 func TargetContrastForLevel(level uint8) float64 {
 	if level > codec.MaxContrast {
 		level = codec.MaxContrast
@@ -29,20 +31,20 @@ func TargetContrastForLevel(level uint8) float64 {
 	return 5.5 + (float64(level)/float64(codec.MaxContrast))*(14.0-5.5)
 }
 
-// BgLightnessForLevel maps BgLuminance [0..63] into two eye-safe bands that
-// avoid the low-contrast middle-gray dead zone:
-//   - 0..31:  Light mode paper/stone (OKLCH L = 0.950 down to 0.780)
-//   - 32..63: Dark mode charcoal     (OKLCH L = 0.340 down to 0.180)
+// BgLightnessForLevel maps BgLuminance [0..31] into two eye-safe bands that avoid
+// harsh #FFFFFF glare, middle-gray low contrast, and near-black halation:
+//   - 0..15:  Light mode matte paper/stone (OKLCH L = 0.935 down to 0.790)
+//   - 16..31: Dark mode elevated charcoal  (OKLCH L = 0.355 down to 0.245)
 func BgLightnessForLevel(level uint8) (l float64, isLight bool) {
-	if level <= 31 {
-		t := float64(level) / 31.0
-		return 0.950 - t*(0.950-0.780), true
+	if level <= 15 {
+		t := float64(level) / 15.0
+		return 0.935 - t*(0.935-0.790), true
 	}
-	t := float64(level-32) / 31.0
-	return 0.340 - t*(0.340-0.180), false
+	t := float64(level-16) / 15.0
+	return 0.355 - t*(0.355-0.245), false
 }
 
-// ChromaCapValue maps ChromaCap [0..15] to maximum OKLCH chroma [0.00 .. 0.16].
+// ChromaCapValue maps ChromaCap [0..7] to maximum OKLCH chroma [0.00 .. 0.16].
 func ChromaCapValue(level uint8) float64 {
 	if level > codec.MaxChromaCap {
 		level = codec.MaxChromaCap
@@ -57,46 +59,46 @@ func Generate(s codec.State) Palette {
 	chromaCap := ChromaCapValue(s.ChromaCap)
 	targetContrast := TargetContrastForLevel(s.Contrast)
 
-	// Scale background chroma gently with chroma cap so monochrome cap=0 yields neutral gray.
-	bgC := math.Min(harmony.BgChroma, chromaCap*0.25)
-	if harmony.Monochrome && s.ChromaCap > 0 {
-		bgC = math.Min(harmony.BgChroma, chromaCap*0.35)
-	}
-	bgRGB := ToRGB(OKLCH{L: bgL, C: bgC, H: harmony.BgHue}, s.Warmth)
+	// Apply 360-degree OKLCH hue rotations (32 steps x 11.25 deg).
+	bgHue := math.Mod(harmony.BgHue+float64(s.BgHueOffset)*11.25, 360.0)
+	fgHue := math.Mod(harmony.FgHue+float64(s.FgHueOffset)*11.25, 360.0)
 
-	// Foreground: solve lightness for target contrast ratio.
-	fgC := math.Min(harmony.FgChroma, chromaCap*0.50)
-	if harmony.Monochrome {
+	// Background chroma: gentle tint (boosted slightly when user explicitly rotates BG hue).
+	baseBgC := harmony.BgChroma
+	if s.BgHueOffset != 0 && baseBgC < 0.022 {
+		baseBgC = 0.022
+	}
+	bgC := math.Min(baseBgC, chromaCap*0.35)
+	bgRGB := ToRGB(OKLCH{L: bgL, C: bgC, H: bgHue}, s.Warmth)
+
+	// Foreground chroma: solve lightness for target contrast ratio.
+	baseFgC := harmony.FgChroma
+	if s.FgHueOffset != 0 && baseFgC < 0.045 {
+		baseFgC = 0.045
+	}
+	fgC := math.Min(baseFgC, chromaCap*0.65)
+	if harmony.Monochrome && s.FgHueOffset == 0 {
 		fgC = math.Min(harmony.FgChroma, chromaCap)
 	}
-	fgRGB := solveForContrast(bgRGB, isLight, targetContrast, fgC, harmony.FgHue, s.Warmth)
+	fgRGB := solveForContrast(bgRGB, isLight, targetContrast, fgC, fgHue, s.Warmth)
 	actualContrast := ContrastRatio(bgRGB, fgRGB)
 
-	// Cursor: high-visibility accent (>= 5.5:1 contrast against background).
-	cursorC := math.Min(0.11, chromaCap)
-	if harmony.Monochrome {
-		cursorC = math.Min(harmony.FgChroma*1.15, chromaCap)
-	}
-	cursorContrast := math.Max(5.5, math.Min(targetContrast, 9.0))
-	cursorRGB := solveForContrast(bgRGB, isLight, cursorContrast, cursorC, harmony.CursorHue, s.Warmth)
+	// Cursor matches foreground text color to eliminate competing focal hues while
+	// preserving exact WCAG contrast against the background.
+	cursorRGB := fgRGB
 
 	// Build 16-color ANSI palette.
 	var ansi [16]RGB
-
-	// Slot 0 (Black) & 8 (Bright Black / Comments)
-	// Slot 7 (White) & 15 (Bright White)
 	if isLight {
-		// On light themes, ANSI 0 is dark ink, ANSI 8 is muted comment, ANSI 7 is soft surface, ANSI 15 is bright paper.
-		ansi[0] = solveForContrast(bgRGB, true, math.Max(7.0, targetContrast), fgC*0.5, harmony.FgHue, s.Warmth)
-		ansi[8] = solveForContrast(bgRGB, true, 3.6, fgC*0.5, harmony.FgHue, s.Warmth)
-		ansi[7] = ToRGB(OKLCH{L: math.Max(0.70, bgL-0.06), C: bgC, H: harmony.BgHue}, s.Warmth)
-		ansi[15] = ToRGB(OKLCH{L: math.Min(0.98, bgL+0.03), C: bgC * 0.5, H: harmony.BgHue}, s.Warmth)
+		ansi[0] = solveForContrast(bgRGB, true, math.Max(7.0, targetContrast), fgC*0.5, fgHue, s.Warmth)
+		ansi[8] = solveForContrast(bgRGB, true, 3.6, fgC*0.5, fgHue, s.Warmth)
+		ansi[7] = ToRGB(OKLCH{L: math.Max(0.70, bgL-0.06), C: bgC, H: bgHue}, s.Warmth)
+		ansi[15] = ToRGB(OKLCH{L: math.Min(0.97, bgL+0.03), C: bgC * 0.5, H: bgHue}, s.Warmth)
 	} else {
-		// On dark themes, ANSI 0 is deep surface, ANSI 8 is muted comment, ANSI 7 is main text, ANSI 15 is crisp highlight.
-		ansi[0] = ToRGB(OKLCH{L: math.Max(0.12, bgL-0.05), C: bgC, H: harmony.BgHue}, s.Warmth)
-		ansi[8] = solveForContrast(bgRGB, false, 3.4, fgC*0.5, harmony.FgHue, s.Warmth)
+		ansi[0] = ToRGB(OKLCH{L: math.Max(0.18, bgL-0.04), C: bgC, H: bgHue}, s.Warmth)
+		ansi[8] = solveForContrast(bgRGB, false, 3.4, fgC*0.5, fgHue, s.Warmth)
 		ansi[7] = fgRGB
-		ansi[15] = solveForContrast(bgRGB, false, math.Min(15.0, targetContrast+1.5), fgC*0.6, harmony.FgHue, s.Warmth)
+		ansi[15] = solveForContrast(bgRGB, false, math.Min(14.5, targetContrast+1.2), fgC*0.6, fgHue, s.Warmth)
 	}
 
 	// Accents 1..6 (Red, Green, Yellow, Blue, Magenta, Cyan) and Bright Accents 9..14.
@@ -108,9 +110,9 @@ func Generate(s codec.State) Palette {
 		cNorm := math.Min(0.115, chromaCap)
 		cBright := math.Min(0.145, chromaCap)
 		if harmony.Monochrome {
-			// Distinguish accents by lightness/subtle chroma steps in monochrome modes.
-			cNorm = math.Min(harmony.FgChroma*(0.65+0.08*float64(i)), chromaCap)
-			cBright = math.Min(harmony.FgChroma*(0.85+0.06*float64(i)), chromaCap)
+			hue = fgHue
+			cNorm = math.Min(math.Max(harmony.FgChroma, 0.04)*(0.65+0.08*float64(i)), chromaCap)
+			cBright = math.Min(math.Max(harmony.FgChroma, 0.04)*(0.85+0.06*float64(i)), chromaCap)
 		}
 		ansi[1+i] = solveForContrast(bgRGB, isLight, normalContrast, cNorm, hue, s.Warmth)
 		ansi[9+i] = solveForContrast(bgRGB, isLight, brightContrast, cBright, hue, s.Warmth)
@@ -131,6 +133,8 @@ func Generate(s codec.State) Palette {
 		TargetContrast: targetContrast,
 		ActualContrast: actualContrast,
 		ThemeName:      harmony.Name,
+		BgHueDegrees:   bgHue,
+		FgHueDegrees:   fgHue,
 		Kelvin:         KelvinForWarmth(s.Warmth),
 		IsLight:        isLight,
 	}
@@ -139,12 +143,9 @@ func Generate(s codec.State) Palette {
 // solveForContrast binary-searches OKLCH lightness L to achieve targetContrast
 // against bgRGB, searching darker for light backgrounds and lighter for dark backgrounds.
 func solveForContrast(bgRGB RGB, isLightBg bool, targetContrast, chroma, hue float64, warmth uint8) RGB {
-	// If light background, darker L increases contrast (L in [0.02, 0.85]).
-	// If dark background, lighter L increases contrast (L in [0.20, 0.99]).
 	if isLightBg {
 		lo, hi := 0.02, 0.85
 		best := ToRGB(OKLCH{L: lo, C: chroma, H: hue}, warmth)
-		// If even the darkest possible color can't meet target, reduce chroma to maximize contrast.
 		if ContrastRatio(bgRGB, best) < targetContrast {
 			neutralDark := ToRGB(OKLCH{L: 0.01, C: 0, H: hue}, warmth)
 			if ContrastRatio(bgRGB, neutralDark) > ContrastRatio(bgRGB, best) {
@@ -156,10 +157,10 @@ func solveForContrast(bgRGB RGB, isLightBg bool, targetContrast, chroma, hue flo
 			mid := 0.5 * (lo + hi)
 			cand := ToRGB(OKLCH{L: mid, C: chroma, H: hue}, warmth)
 			if ContrastRatio(bgRGB, cand) >= targetContrast {
-				lo = mid // can go lighter and still meet contrast
+				lo = mid
 				best = cand
 			} else {
-				hi = mid // too light, need darker
+				hi = mid
 			}
 		}
 		return best
@@ -178,10 +179,10 @@ func solveForContrast(bgRGB RGB, isLightBg bool, targetContrast, chroma, hue flo
 		mid := 0.5 * (lo + hi)
 		cand := ToRGB(OKLCH{L: mid, C: chroma, H: hue}, warmth)
 		if ContrastRatio(bgRGB, cand) >= targetContrast {
-			hi = mid // can go darker and still meet contrast
+			hi = mid
 			best = cand
 		} else {
-			lo = mid // too dark, need lighter
+			lo = mid
 		}
 	}
 	return best

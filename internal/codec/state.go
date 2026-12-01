@@ -2,14 +2,16 @@ package codec
 
 import "fmt"
 
-// Parameter bounds for the 25-bit packed state schema.
+// Parameter bounds for the 31-bit packed state schema (+ 8-bit CRC = 39 bits = 3 x 13-bit words).
 const (
-	MaxBgLuminance = 63 // 6 bits: 0..63 (0 = light paper L*~93, 63 = dark charcoal L*~12)
-	MaxContrast    = 15 // 4 bits: 0..15 (5.5:1 .. 14.0:1)
+	MaxBgLuminance = 31 // 5 bits: 0..15 light paper/stone, 16..31 elevated dark charcoal
+	MaxContrast    = 7  // 3 bits: 0..7  (5.5:1 .. 14.0:1 WCAG)
 	MaxWarmth      = 15 // 4 bits: 0..15 (6500K .. 2700K)
-	MaxChromaCap   = 15 // 4 bits: 0..15 (OKLCH chroma cap)
-	MaxPalette     = 31 // 5 bits: 0..31 (32 base palette harmonies)
-	MaxCursorStyle = 3  // 2 bits: 0..3 (Default, Block, Bar, Underline)
+	MaxChromaCap   = 7  // 3 bits: 0..7  (OKLCH chroma cap 0.00 .. 0.16)
+	MaxPalette     = 15 // 4 bits: 0..15 (16 base accent harmonies)
+	MaxBgHueOffset = 31 // 5 bits: 0..31 (0 = theme default, 1..31 = 11.25 deg rotation steps)
+	MaxFgHueOffset = 31 // 5 bits: 0..31 (0 = theme default, 1..31 = 11.25 deg rotation steps)
+	MaxCursorStyle = 3  // 2 bits: 0..3  (Default, Block, Bar, Underline)
 )
 
 // CursorStyle defines DECSCUSR cursor shapes.
@@ -38,25 +40,29 @@ func (c CursorStyle) String() string {
 	}
 }
 
-// State holds the 25-bit eye-safe terminal configuration parameters.
+// State holds the 31-bit eye-safe terminal configuration parameters.
 type State struct {
-	BgLuminance uint8       // 0..63 (6 bits, bits 0..5)
-	Contrast    uint8       // 0..15 (4 bits, bits 6..9)
-	Warmth      uint8       // 0..15 (4 bits, bits 10..13)
-	ChromaCap   uint8       // 0..15 (4 bits, bits 14..17)
-	Palette     uint8       // 0..31 (5 bits, bits 18..22)
-	CursorStyle CursorStyle // 0..3  (2 bits, bits 23..24)
+	BgLuminance uint8       // 0..31 (5 bits, bits 0..4)
+	Contrast    uint8       // 0..7  (3 bits, bits 5..7)
+	Warmth      uint8       // 0..15 (4 bits, bits 8..11)
+	ChromaCap   uint8       // 0..7  (3 bits, bits 12..14)
+	Palette     uint8       // 0..15 (4 bits, bits 15..18)
+	BgHueOffset uint8       // 0..31 (5 bits, bits 19..23)
+	FgHueOffset uint8       // 0..31 (5 bits, bits 24..28)
+	CursorStyle CursorStyle // 0..3  (2 bits, bits 29..30)
 }
 
-// DefaultState returns a comfortable, low-glare dark charcoal starting configuration.
+// DefaultState returns the Daylight Paper positive-polarity eye-safe default.
 func DefaultState() State {
 	return State{
-		BgLuminance: 54,
-		Contrast:    8,
+		BgLuminance: 5,
+		Contrast:    3,
 		Warmth:      5,
-		ChromaCap:   8,
+		ChromaCap:   3,
 		Palette:     0,
-		CursorStyle: CursorBlock,
+		BgHueOffset: 0,
+		FgHueOffset: 0,
+		CursorStyle: CursorBar,
 	}
 }
 
@@ -77,32 +83,42 @@ func (s State) Validate() error {
 	if s.Palette > MaxPalette {
 		return fmt.Errorf("palette %d out of range [0..%d]", s.Palette, MaxPalette)
 	}
+	if s.BgHueOffset > MaxBgHueOffset {
+		return fmt.Errorf("bg hue offset %d out of range [0..%d]", s.BgHueOffset, MaxBgHueOffset)
+	}
+	if s.FgHueOffset > MaxFgHueOffset {
+		return fmt.Errorf("fg hue offset %d out of range [0..%d]", s.FgHueOffset, MaxFgHueOffset)
+	}
 	if s.CursorStyle > MaxCursorStyle {
 		return fmt.Errorf("cursor style %d out of range [0..%d]", s.CursorStyle, MaxCursorStyle)
 	}
 	return nil
 }
 
-// Pack serializes the State into a 25-bit payload stored in a uint32.
+// Pack serializes the State into a 31-bit payload stored in a uint32.
 func (s State) Pack() uint32 {
 	var v uint32
-	v |= uint32(s.BgLuminance&0x3F) << 0
-	v |= uint32(s.Contrast&0x0F) << 6
-	v |= uint32(s.Warmth&0x0F) << 10
-	v |= uint32(s.ChromaCap&0x0F) << 14
-	v |= uint32(s.Palette&0x1F) << 18
-	v |= uint32(s.CursorStyle&0x03) << 23
+	v |= uint32(s.BgLuminance&0x1F) << 0
+	v |= uint32(s.Contrast&0x07) << 5
+	v |= uint32(s.Warmth&0x0F) << 8
+	v |= uint32(s.ChromaCap&0x07) << 12
+	v |= uint32(s.Palette&0x0F) << 15
+	v |= uint32(s.BgHueOffset&0x1F) << 19
+	v |= uint32(s.FgHueOffset&0x1F) << 24
+	v |= uint32(s.CursorStyle&0x03) << 29
 	return v
 }
 
-// Unpack deserializes a 25-bit payload into a State.
+// Unpack deserializes a 31-bit payload into a State.
 func Unpack(v uint32) State {
 	return State{
-		BgLuminance: uint8((v >> 0) & 0x3F),
-		Contrast:    uint8((v >> 6) & 0x0F),
-		Warmth:      uint8((v >> 10) & 0x0F),
-		ChromaCap:   uint8((v >> 14) & 0x0F),
-		Palette:     uint8((v >> 18) & 0x1F),
-		CursorStyle: CursorStyle((v >> 23) & 0x03),
+		BgLuminance: uint8((v >> 0) & 0x1F),
+		Contrast:    uint8((v >> 5) & 0x07),
+		Warmth:      uint8((v >> 8) & 0x0F),
+		ChromaCap:   uint8((v >> 12) & 0x07),
+		Palette:     uint8((v >> 15) & 0x0F),
+		BgHueOffset: uint8((v >> 19) & 0x1F),
+		FgHueOffset: uint8((v >> 24) & 0x1F),
+		CursorStyle: CursorStyle((v >> 29) & 0x03),
 	}
 }

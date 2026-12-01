@@ -12,7 +12,8 @@ import (
 var rawWordlist string
 
 const (
-	WordCount      = 2048
+	WordCount      = 8192 // 2^13 -> 3 words = 39 bits (31 payload + 8 CRC)
+	wordMask       = 0x1FFF
 	maxPhraseBytes = 128
 )
 
@@ -40,7 +41,7 @@ func init() {
 	}
 }
 
-// WordAt returns the dictionary word at index [0..2047].
+// WordAt returns the dictionary word at index [0..8191].
 func WordAt(idx uint16) (string, error) {
 	if int(idx) >= WordCount {
 		return "", fmt.Errorf("word index %d out of range", idx)
@@ -53,13 +54,13 @@ func Encode(s State) (string, error) {
 	if err := s.Validate(); err != nil {
 		return "", err
 	}
-	payload25 := s.Pack()
-	crc := CRC8(payload25)
-	val := (uint64(payload25) << 8) | uint64(crc)
+	payload31 := s.Pack()
+	crc := CRC8(payload31)
+	val := (uint64(payload31) << 8) | uint64(crc)
 
-	idx0 := (val >> 22) & 0x7FF
-	idx1 := (val >> 11) & 0x7FF
-	idx2 := val & 0x7FF
+	idx0 := (val >> 26) & wordMask
+	idx1 := (val >> 13) & wordMask
+	idx2 := val & wordMask
 
 	return words[idx0] + "-" + words[idx1] + "-" + words[idx2], nil
 }
@@ -99,15 +100,15 @@ func Decode(phrase string) (State, error) {
 		idxs[i] = idx
 	}
 
-	val := (uint64(idxs[0]) << 22) | (uint64(idxs[1]) << 11) | uint64(idxs[2])
-	payload25 := uint32(val >> 8)
+	val := (uint64(idxs[0]) << 26) | (uint64(idxs[1]) << 13) | uint64(idxs[2])
+	payload31 := uint32(val >> 8)
 	gotCRC := uint8(val & 0xFF)
-	wantCRC := CRC8(payload25)
+	wantCRC := CRC8(payload31)
 	if gotCRC != wantCRC {
 		return State{}, fmt.Errorf("invalid phrase: checksum mismatch (possible typo in %q)", trimmed)
 	}
 
-	st := Unpack(payload25)
+	st := Unpack(payload31)
 	if err := st.Validate(); err != nil {
 		return State{}, err
 	}

@@ -21,7 +21,7 @@ func TestBuildOSCSequenceFormatAndSafety(t *testing.T) {
 		"\x1b]12;" + p.Cursor.Hex() + "\x07",
 		"\x1b]4;0;" + p.ANSI[0].Hex(),
 		";15;" + p.ANSI[15].Hex() + "\x07",
-		"\x1b[2 q", // CursorBlock
+		"\x1b[6 q", // CursorBar (DefaultState)
 	}
 	for _, want := range wantSubstrings {
 		if !strings.Contains(s, want) {
@@ -79,10 +79,10 @@ func TestBuildOSCSequence256Vs16(t *testing.T) {
 
 func TestColorFilterClampsTrueColorAndBlocksHijackOSC(t *testing.T) {
 	st := codec.State{
-		BgLuminance: 54,
-		Contrast:    8,
+		BgLuminance: 20,
+		Contrast:    4,
 		Warmth:      12,
-		ChromaCap:   3,
+		ChromaCap:   2,
 		Palette:     0,
 		CursorStyle: codec.CursorBlock,
 	}

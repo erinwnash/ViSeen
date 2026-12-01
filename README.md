@@ -8,21 +8,21 @@ Works across **Windows** (`cmd.exe`, PowerShell, Windows Terminal, ConPTY, legac
 
 ---
 
-## Safe Templates (Instant Commands)
+## Safe Templates (Evidence-Based Eye-Strain Reduction)
 
-Pick any built-in eye-safe template right away—no 3-word phrase needed:
+Pick any built-in template right away—positive polarity lights first (smaller pupil, sharper focus, zero `#FFFFFF` glare), followed by elevated mid-dark backgrounds with **no near-black** to prevent astigmatic halation:
 
 | Command | Template | Description |
 | :--- | :--- | :--- |
-| `ViSeen --dark` | **Paper Stone Dark** | Low-glare warm charcoal (10:1 WCAG AAA, 5200K) |
-| `ViSeen --light` | **Paper Stone Light** | Soft daylight stone, zero harsh white (5500K) |
-| `ViSeen --sepia` | **Warm Sepia** | Book-paper light mode with blue-light filter (4000K) |
-| `ViSeen --amber` | **Night Amber** | 2700K dark charcoal for late-night sessions |
-| `ViSeen --forest` | **Forest Dark** | Calm green-tinted low-glare dark mode |
-| `ViSeen --nord` | **Nordic Slate** | Cool balanced dark charcoal |
-| `ViSeen --mono` | **Monochrome Amber** | Zero chromatic aberration retro amber |
+| `ViSeen --paper` | **Daylight Paper** | Matte stone paper, zero `#FFFFFF` glare (`5200K`, `9.5:1` WCAG AAA) |
+| `ViSeen --sepia` | **Warm Parchment** | Book-paper light with `4000K` blue-light filter (`9.5:1` WCAG AAA) |
+| `ViSeen --sage` | **Soft Sage** | `555nm` low-fatigue green-tinted paper (`5000K`, `9.5:1` WCAG AAA) |
+| `ViSeen --slate` | **Elevated Slate** | Mid-dark charcoal, avoids near-black halation (`5500K`, `8.9:1` WCAG AAA) |
+| `ViSeen --dusk` | **Warm Charcoal** | Elevated warm dark for evening work (`4200K`, `8.9:1` WCAG AAA) |
+| `ViSeen --forest` | **Elevated Moss** | Muted pine dark with low chromatic aberration (`5000K`, `9.0:1` WCAG AAA) |
+| `ViSeen --amber` | **Night Amber** | Elevated `2700K` monochrome amber, melatonin-safe (`9.0:1` WCAG AAA) |
 
-Run `ViSeen --presets` to list all templates with their hex colors, WCAG contrast, and shareable 3-word phrase.
+Run `ViSeen --presets` to list all templates with their hex colors, WCAG contrast, and 3-word phrase. Inside `ViSeen --tune`, press **`1`–`7`** for presets, **`0`** to revert to unadjusted terminal defaults, and use **`BG Hue`** / **`FG Hue`** to rotate background and text colors around the 360° OKLCH wheel.
 
 ---
 
@@ -121,18 +121,20 @@ ViSeen --uninstall
 
 ## Architecture
 
-### 33-Bit State Schema → 3-Word Mnemonic
-Every configuration packs into 25 parameter bits + 8-bit `CRC-8/SMBUS` checksum (33 bits = 3 × 11-bit indices into an embedded 2,048-word lowercase dictionary):
+### 39-Bit State Schema → 3-Word Mnemonic (8,192-Word Dictionary)
+Every configuration packs into 31 parameter bits + 8-bit `CRC-8/SMBUS` checksum (39 bits = 3 × 13-bit indices into an embedded 8,192-word lowercase dictionary):
 
 | Bits | Width | Parameter | Range |
 | :--- | :--- | :--- | :--- |
-| `0..5` | 6 bits | Background Luminance ($L_{bg}$) | `0..31` light paper/stone, `32..63` dark charcoal |
-| `6..9` | 4 bits | Contrast Ratio Target | `5.5:1` to `14.0:1` WCAG 2.1 (auto polarity flip) |
-| `10..13` | 4 bits | Color Temperature / Warmth | `6500K` neutral daylight to `2700K` warm amber |
-| `14..17` | 4 bits | Chroma / Saturation Cap | OKLCH chroma cap `0.00` (monochrome) to `0.16` |
-| `18..22` | 5 bits | Base Palette Harmony | 32 curated eye-safe hue distributions |
-| `23..24` | 2 bits | Cursor Style | Default, Steady Block, Steady Bar, Steady Underline |
-| `25..32` | 8 bits | Checksum | `CRC-8` over bits `0..24` (catches manual typos) |
+| `0..4` | 5 bits | Background Luminance ($L_{bg}$) | `0..15` matte light paper, `16..31` elevated dark charcoal (no near-black) |
+| `5..7` | 3 bits | Contrast Ratio Target | `5.5:1` to `14.0:1` WCAG 2.1 (auto polarity flip) |
+| `8..11` | 4 bits | Color Temperature / Warmth | `6500K` neutral daylight to `2700K` warm amber |
+| `12..14` | 3 bits | Chroma / Saturation Cap | OKLCH chroma cap `0.00` (monochrome) to `0.16` |
+| `15..18` | 4 bits | Accent Harmony (Theme) | 16 curated eye-safe ANSI accent distributions |
+| `19..23` | 5 bits | BG Hue Rotation | 32 steps (`0°–349°`, `11.25°` per step) |
+| `24..28` | 5 bits | FG Hue Rotation | 32 steps (`0°–349°`, `11.25°` per step; cursor matches text) |
+| `29..30` | 2 bits | Cursor Style | Default, Steady Block, Steady Bar, Steady Underline |
+| `31..38` | 8 bits | Checksum | `CRC-8` over bits `0..30` (catches manual typos) |
 
 ### Security Model
 - **Zero escape injection:** OSC sequences are formatted exclusively from `uint8` RGB integers (`#rrggbb`), and macOS `osascript` fallback uses strictly numeric 16-bit RGB integers—no untrusted strings are ever interpolated.

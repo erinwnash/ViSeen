@@ -7,25 +7,31 @@ import (
 )
 
 func TestWCAGContrastAcrossAllLuminanceAndWarmth(t *testing.T) {
-	// Verify every combination of BgLuminance (0..63) x Warmth (0..15)
+	// Verify every combination of BgLuminance (0..31) x Warmth (0..15)
 	// guarantees >= 5.5:1 foreground contrast, automatic polarity flip,
-	// readable accents (>= 4.4:1), and visible cursor (>= 5.4:1).
+	// cursor matching text color, and readable accents (>= 4.4:1).
 	for lum := uint8(0); lum <= codec.MaxBgLuminance; lum++ {
 		for warmth := uint8(0); warmth <= codec.MaxWarmth; warmth++ {
 			st := codec.State{
 				BgLuminance: lum,
-				Contrast:    6, // target ~8.9:1
+				Contrast:    3, // target ~9.1:1
 				Warmth:      warmth,
-				ChromaCap:   10,
-				Palette:     (lum + warmth) % 32,
+				ChromaCap:   5,
+				Palette:     (lum + warmth) % 16,
+				BgHueOffset: (lum * 3) % 32,
+				FgHueOffset: (warmth * 2) % 32,
 				CursorStyle: codec.CursorBlock,
 			}
 			p := Generate(st)
 
-			// Foreground contrast must always meet >= 5.5:1 floor.
 			if p.ActualContrast < 5.5 {
 				t.Fatalf("lum=%d warmth=%d theme=%s: foreground contrast %.2f < 5.5",
 					lum, warmth, p.ThemeName, p.ActualContrast)
+			}
+
+			// Cursor must match foreground text color.
+			if p.Cursor != p.Foreground {
+				t.Fatalf("lum=%d warmth=%d: cursor %s != foreground %s", lum, warmth, p.Cursor.Hex(), p.Foreground.Hex())
 			}
 
 			// Automatic polarity check.
@@ -43,12 +49,6 @@ func TestWCAGContrastAcrossAllLuminanceAndWarmth(t *testing.T) {
 				t.Fatalf("lum=%d warmth=%d: background hit harsh extreme %s", lum, warmth, p.Background.Hex())
 			}
 
-			// Cursor contrast check.
-			cursorCR := ContrastRatio(p.Background, p.Cursor)
-			if cursorCR < 5.3 {
-				t.Fatalf("lum=%d warmth=%d: cursor contrast %.2f < 5.3", lum, warmth, cursorCR)
-			}
-
 			// All 12 ANSI accent colors (1..6 and 9..14) must stay legible.
 			for _, idx := range []int{1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14} {
 				cr := ContrastRatio(p.Background, p.ANSI[idx])
@@ -63,8 +63,8 @@ func TestWCAGContrastAcrossAllLuminanceAndWarmth(t *testing.T) {
 
 func TestChromaCapZeroIsNeutralGrayscaleAt6500K(t *testing.T) {
 	st := codec.State{
-		BgLuminance: 50,
-		Contrast:    8,
+		BgLuminance: 20,
+		Contrast:    4,
 		Warmth:      0, // 6500K neutral
 		ChromaCap:   0, // zero chroma
 		Palette:     3,
@@ -104,10 +104,10 @@ func TestWarmthAttenuatesBlueLightMonotonically(t *testing.T) {
 
 func TestClampRGBAndGenerate256(t *testing.T) {
 	st := codec.State{
-		BgLuminance: 54,
-		Contrast:    8,
+		BgLuminance: 20,
+		Contrast:    4,
 		Warmth:      12,
-		ChromaCap:   4, // Low chroma cap
+		ChromaCap:   2, // Low chroma cap
 		Palette:     0,
 		CursorStyle: codec.CursorBlock,
 	}

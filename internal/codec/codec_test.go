@@ -33,8 +33,8 @@ func TestEncodeDecodeRoundTripRandom(t *testing.T) {
 
 	// Boundary states
 	boundaries := []State{
-		{0, 0, 0, 0, 0, 0},
-		{MaxBgLuminance, MaxContrast, MaxWarmth, MaxChromaCap, MaxPalette, MaxCursorStyle},
+		{0, 0, 0, 0, 0, 0, 0, 0},
+		{MaxBgLuminance, MaxContrast, MaxWarmth, MaxChromaCap, MaxPalette, MaxBgHueOffset, MaxFgHueOffset, MaxCursorStyle},
 		DefaultState(),
 	}
 	for _, st := range boundaries {
@@ -59,6 +59,8 @@ func TestEncodeDecodeRoundTripRandom(t *testing.T) {
 			Warmth:      uint8(rng.Intn(MaxWarmth + 1)),
 			ChromaCap:   uint8(rng.Intn(MaxChromaCap + 1)),
 			Palette:     uint8(rng.Intn(MaxPalette + 1)),
+			BgHueOffset: uint8(rng.Intn(MaxBgHueOffset + 1)),
+			FgHueOffset: uint8(rng.Intn(MaxFgHueOffset + 1)),
 			CursorStyle: CursorStyle(rng.Intn(MaxCursorStyle + 1)),
 		}
 		phrase, err := Encode(st)
@@ -109,6 +111,8 @@ func TestCRC8DetectsSingleWordTypos(t *testing.T) {
 			Warmth:      uint8(rng.Intn(MaxWarmth + 1)),
 			ChromaCap:   uint8(rng.Intn(MaxChromaCap + 1)),
 			Palette:     uint8(rng.Intn(MaxPalette + 1)),
+			BgHueOffset: uint8(rng.Intn(MaxBgHueOffset + 1)),
+			FgHueOffset: uint8(rng.Intn(MaxFgHueOffset + 1)),
 			CursorStyle: CursorStyle(rng.Intn(MaxCursorStyle + 1)),
 		}
 		parts := strings.Split(MustEncode(st), "-")

@@ -309,18 +309,18 @@ func cmdCurrent() error {
 func printUsage() {
 	fmt.Print(`ViSeen - Eye-safe terminal color configurator
 
-SAFE TEMPLATES (pick one to apply immediately):
-  ViSeen --dark                 Low-glare warm charcoal (default, 5200K)
-  ViSeen --light                Soft daylight paper stone (5500K)
-  ViSeen --sepia                Warm sepia book paper (4000K)
-  ViSeen --amber                Night amber blue-light filter (2700K)
-  ViSeen --forest               Calm green-tinted dark mode (5000K)
-  ViSeen --nord                 Cool balanced slate dark mode (6000K)
-  ViSeen --mono                 Monochrome amber retro display (3500K)
-  ViSeen --presets              Show all templates with colors and shareable codes
+SAFE TEMPLATES (evidence-based eye-strain reduction; apply immediately):
+  ViSeen --paper                Daylight Paper — matte stone, zero white glare (5200K)
+  ViSeen --sepia                Warm Parchment — book-paper light, 4000K blue filter
+  ViSeen --sage                 Soft Sage — 555nm low-fatigue green-tinted paper
+  ViSeen --slate                Elevated Slate — mid-dark charcoal, no near-black
+  ViSeen --dusk                 Warm Charcoal — elevated evening dark (4200K)
+  ViSeen --forest               Elevated Moss — muted pine dark, low chroma
+  ViSeen --amber                Night Amber — elevated 2700K monochrome
+  ViSeen --presets              Show all templates with colors and 3-word codes
 
 CUSTOMIZE & STATUS:
-  ViSeen --tune                 Open interactive live tuner (arrows/hjkl, 1-7 presets)
+  ViSeen --tune                 Interactive live tuner (1-7 presets, 0 unadjusted, BG/FG hue)
   ViSeen --apply word1-word2-word3   Apply a shared 3-word palette code
   ViSeen --current              Show your active palette and contrast ratio
   ViSeen --reset                Restore your terminal's original default colors
