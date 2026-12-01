@@ -26,16 +26,16 @@ Run `ViSeen --presets` to list all templates with their hex colors, WCAG contras
 
 ---
 
-## Quick Install
+## Quick Install (Universal `curl`)
 
 ### Windows (`cmd.exe`)
 ```cmd
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/install.ps1 | iex"
+curl -fsSL https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/install.ps1 | powershell -NoProfile -ExecutionPolicy Bypass -Command -
 ```
 
 ### Windows (PowerShell)
 ```powershell
-irm https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/install.ps1 | iex
+curl.exe -fsSL https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/install.ps1 | iex
 ```
 
 ### Linux / macOS
@@ -54,17 +54,17 @@ go install github.com/erinwnash/ViSeen/cmd/ViSeen@latest
 
 ### Built-in command (all platforms)
 ```bash
-ViSeen uninstall
+ViSeen --uninstall
 ```
 
-### Windows (`cmd.exe`) one-liner (also cleans `PATH` and legacy files)
+### Windows (`cmd.exe`) one-liner (also cleans `PATH`)
 ```cmd
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/uninstall.ps1 | iex"
+curl -fsSL https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/uninstall.ps1 | powershell -NoProfile -ExecutionPolicy Bypass -Command -
 ```
 
 ### Windows (PowerShell) one-liner
 ```powershell
-irm https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/uninstall.ps1 | iex
+curl.exe -fsSL https://raw.githubusercontent.com/erinwnash/ViSeen/main/scripts/uninstall.ps1 | iex
 ```
 
 ### Linux / macOS one-liner
@@ -142,3 +142,9 @@ Every configuration packs into 31 parameter bits + 8-bit `CRC-8/SMBUS` checksum 
 - **Safe file handling:** Config files (`~/.config/viseen/current`, `%APPDATA%\viseen\current`) and `foot` configs are written atomically with `0600` permissions, bounded read sizes (128 bytes max), and symlink checks to prevent symlink-following attacks.
 - **Idempotent, non-breaking hooks:** Shell hooks guard execution with `command -v ViSeen` / `Get-Command ViSeen` / `where ViSeen` so uninstalling never breaks shell startup.
 - **Supply-chain hygiene:** Zero Cgo; only Go standard library + official `golang.org/x/sys` and `golang.org/x/term`. Release installers verify SHA256 checksums.
+
+---
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
