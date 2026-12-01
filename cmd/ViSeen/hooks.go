@@ -35,21 +35,26 @@ func detectShell() string {
 	}
 }
 
-func shellProfilePath(shellName, home string) (string, error) {
+func shellProfilePaths(shellName, home string) ([]string, error) {
 	switch shellName {
 	case "bash":
-		return filepath.Join(home, ".bashrc"), nil
+		return []string{filepath.Join(home, ".bashrc")}, nil
 	case "zsh":
-		return filepath.Join(home, ".zshrc"), nil
+		return []string{filepath.Join(home, ".zshrc")}, nil
 	case "fish":
-		return filepath.Join(home, ".config", "fish", "config.fish"), nil
+		return []string{filepath.Join(home, ".config", "fish", "config.fish")}, nil
 	case "pwsh", "powershell":
 		if runtime.GOOS == "windows" {
-			return filepath.Join(home, "Documents", "PowerShell", "Microsoft.PowerShell_profile.ps1"), nil
+			docs := windowsDocumentsDir(home)
+			// Install to BOTH Windows PowerShell 5.1 (WindowsPowerShell) and PowerShell 7+ (PowerShell).
+			return []string{
+				filepath.Join(docs, "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1"),
+				filepath.Join(docs, "PowerShell", "Microsoft.PowerShell_profile.ps1"),
+			}, nil
 		}
-		return filepath.Join(home, ".config", "powershell", "Microsoft.PowerShell_profile.ps1"), nil
+		return []string{filepath.Join(home, ".config", "powershell", "Microsoft.PowerShell_profile.ps1")}, nil
 	default:
-		return "", fmt.Errorf("unsupported shell %q (supported: bash, zsh, fish, pwsh, cmd)", shellName)
+		return nil, fmt.Errorf("unsupported shell %q (supported: bash, zsh, fish, pwsh, cmd)", shellName)
 	}
 }
 
@@ -66,13 +71,13 @@ func installHook(shellName string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	path, err := shellProfilePath(shellName, home)
+	paths, err := shellProfilePaths(shellName, home)
 	if err != nil {
 		return "", false, err
 	}
 
 	// Static, eval-free snippets that check opt-out flag files so users can toggle
-	// TrueColor suppression or prompt re-enforcement dynamically via "ViSeen guard".
+	// TrueColor suppression or prompt re-enforcement dynamically via "ViSeen --guard-*".
 	var snippet string
 	switch shellName {
 	case "bash":
@@ -125,7 +130,20 @@ if (Get-Command ViSeen -ErrorAction SilentlyContinue) {
 # viseen-init-end
 `
 	}
-	return appendHookFile(path, snippet)
+
+	allAlready := true
+	installed := make([]string, 0, len(paths))
+	for _, p := range paths {
+		target, already, err := appendHookFile(p, snippet)
+		if err != nil {
+			return target, false, err
+		}
+		if !already {
+			allAlready = false
+		}
+		installed = append(installed, target)
+	}
+	return strings.Join(installed, ", "), allAlready, nil
 }
 
 func uninstallHook(shellName string) (string, bool, error) {
@@ -141,11 +159,27 @@ func uninstallHook(shellName string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	path, err := shellProfilePath(shellName, home)
+	paths, err := shellProfilePaths(shellName, home)
 	if err != nil {
 		return "", false, err
 	}
-	return removeHookFile(path)
+
+	anyRemoved := false
+	var removedPaths []string
+	for _, p := range paths {
+		target, removed, err := removeHookFile(p)
+		if err != nil {
+			return target, false, err
+		}
+		if removed {
+			anyRemoved = true
+			removedPaths = append(removedPaths, target)
+		}
+	}
+	if len(removedPaths) == 0 {
+		return strings.Join(paths, ", "), false, nil
+	}
+	return strings.Join(removedPaths, ", "), anyRemoved, nil
 }
 
 // appendHookFile safely and idempotently appends a hardcoded hook snippet to a shell profile.

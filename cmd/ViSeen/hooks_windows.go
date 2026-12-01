@@ -3,10 +3,35 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
 )
+
+// windowsDocumentsDir resolves the user's real Documents folder (including OneDrive
+// Known Folder Move redirection) from the Windows User Shell Folders registry key.
+func windowsDocumentsDir(home string) string {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders`, registry.QUERY_VALUE)
+	if err == nil {
+		defer k.Close()
+		if val, _, err := k.GetStringValue("Personal"); err == nil && strings.TrimSpace(val) != "" {
+			expanded := os.Expand(val, func(name string) string { return os.Getenv(name) })
+			// Handle %USERPROFILE% style Windows env expansion too.
+			if strings.Contains(val, "%") {
+				expanded = strings.ReplaceAll(val, "%USERPROFILE%", home)
+				if od := os.Getenv("OneDrive"); od != "" {
+					expanded = strings.ReplaceAll(expanded, "%OneDrive%", od)
+				}
+			}
+			if !strings.Contains(expanded, "%") && filepath.IsAbs(expanded) {
+				return expanded
+			}
+		}
+	}
+	return filepath.Join(home, "Documents")
+}
 
 const (
 	cmdAutoRunSnippet       = "where ViSeen >nul 2>&1 && ViSeen init"
